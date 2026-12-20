@@ -2,7 +2,7 @@
 
 > **[Wiki Français](WIKI.md)**
 >
-> Complete technical documentation for the DeathSwap plugin for **Paper 1.21.11** (and compatible forks: Purpur, etc.). Tested on 1.21.11.
+> Complete technical documentation for the DeathSwap plugin for **Paper 26.4.1** (and compatible forks: Purpur, etc.). Built for 26.4.1.
 >
 > ⚠️ **Not compatible with Spigot/Bukkit** — The plugin uses Paper's native Adventure API.
 
@@ -233,7 +233,7 @@ game:
   nether-enabled: true
   end-enabled: true
 
-gamerules:                   # snake_case format 1.21.11+
+gamerules:                   # snake_case format
   keep_inventory: "false"
   natural_health_regeneration: "true"
   mob_griefing: "true"
@@ -251,6 +251,16 @@ lightning-fast-start: false
 # Per-arena command overrides (optional)
 # teleport-command: "..."
 # world-reset-commands: [...]
+
+# Console commands run when the game starts, after players are teleported
+# into the game world. A command containing %player% runs once per player;
+# any other command runs once. Placeholders: %player%, %uuid%, %arena%,
+# %world%, %players%, %player_count%. Without this key, the global
+# game-start-commands list from config.yml is used; [] disables it here.
+# Starter kit example:
+# game-start-commands:
+#   - "give %player% minecraft:water_bucket"
+#   - "give %player% minecraft:bread 8"
 
 seeds:
   - { seed: "123", name: "My Seed" }
@@ -291,7 +301,7 @@ Modifiable via:
 
 ## 🎮 Gamerules
 
-Minecraft gamerules are configurable **per arena**, in **snake_case** format (standard Minecraft 1.21.11+).
+Minecraft gamerules are configurable **per arena**, in **snake_case** format (standard Minecraft 26.4.1+).
 
 ### Default Gamerules
 
@@ -756,8 +766,8 @@ worlds:
 
 ### Plugin does not start
 
-- Check that Java 21+ is installed (`java -version`)
-- Check that **Paper 1.21.11** (or a fork like Purpur) is used — Spigot/Bukkit are **not** supported
+- Check that Java 25+ is installed (`java -version`)
+- Check that **Paper 26.4.1** (or a fork like Purpur) is used — Spigot/Bukkit are **not** supported
 - Check console logs for errors
 
 ### Worlds do not load

@@ -835,32 +835,16 @@ public class GameInstance {
         for (Map.Entry<String, String> entry : config.gamerules.entrySet()) {
             String ruleName = entry.getKey();
 
-            // Convert to camelCase to try Bukkit's built-in getByName
-            String camelCaseRule;
-            if (ruleName.contains("_")) {
-                String[] parts = ruleName.split("_");
-                StringBuilder sb = new StringBuilder(parts[0]);
-                for (int i = 1; i < parts.length; i++) {
-                    sb.append(parts[i].substring(0, 1).toUpperCase()).append(parts[i].substring(1).toLowerCase());
-                }
-                camelCaseRule = sb.toString();
+            // Resolve via the game rule registry (snake_case names, with
+            // camelCase from older configs converted for compatibility)
+            org.bukkit.NamespacedKey nsKey;
+            if (ruleName.contains(":")) {
+                nsKey = org.bukkit.NamespacedKey.fromString(ruleName.toLowerCase());
             } else {
-                camelCaseRule = ruleName;
+                String snakeCase = ruleName.replaceAll("([a-z])([A-Z]+)", "$1_$2").toLowerCase();
+                nsKey = org.bukkit.NamespacedKey.minecraft(snakeCase);
             }
-
-            GameRule<?> rule = GameRule.getByName(camelCaseRule);
-
-            if (rule == null) {
-                org.bukkit.NamespacedKey nsKey;
-                if (ruleName.contains(":")) {
-                    nsKey = org.bukkit.NamespacedKey.fromString(ruleName.toLowerCase());
-                } else {
-                    // Convert camelCase to snake_case for legacy config support if not customized
-                    String snakeCase = ruleName.replaceAll("([a-z])([A-Z]+)", "$1_$2").toLowerCase();
-                    nsKey = org.bukkit.NamespacedKey.minecraft(snakeCase);
-                }
-                rule = nsKey != null ? org.bukkit.Registry.GAME_RULE.get(nsKey) : null;
-            }
+            GameRule<?> rule = nsKey != null ? org.bukkit.Registry.GAME_RULE.get(nsKey) : null;
 
             if (rule != null) {
                 if (rule.getType() == Boolean.class) {
@@ -1021,7 +1005,84 @@ public class GameInstance {
             }
         }
 
+        // Starter kit / setup commands, now that everyone is in the game world
+        runGameStartCommands();
+
         startGameLoop();
+    }
+
+    /**
+     * Run the configured game-start commands from the console.
+     * <p>
+     * Commands come from the arena's {@code game-start-commands} list, or the
+     * global list in config.yml when the arena does not define its own.
+     * A command containing {@code %player%} (or {@code %uuid%}) is executed
+     * once per alive player; any other command is executed once.
+     * Placeholders: {@code %player%}, {@code %uuid%}, {@code %arena%},
+     * {@code %world%}, {@code %players%} (comma-separated names) and
+     * {@code %player_count%}. A leading {@code /} is optional.
+     * Example starter kit:
+     * <pre>
+     * game-start-commands:
+     *   - "give %player% minecraft:water_bucket"
+     *   - "give %player% minecraft:bread 8"
+     * </pre>
+     * A failing command is logged and never blocks the game start.
+     */
+    private void runGameStartCommands() {
+        List<String> commands = config.gameStartCommands;
+        if (commands == null) {
+            commands = plugin.getConfigManager().getGameStartCommands();
+        }
+        if (commands == null || commands.isEmpty()) {
+            return;
+        }
+
+        String playerNames = alivePlayers.stream()
+                .map(Player::getName)
+                .collect(Collectors.joining(","));
+
+        for (String rawCommand : commands) {
+            if (rawCommand == null) {
+                continue;
+            }
+            String command = rawCommand.trim();
+            if (command.startsWith("/")) {
+                command = command.substring(1).trim();
+            }
+            if (command.isEmpty() || command.startsWith("#")) {
+                continue;
+            }
+
+            String base = command
+                    .replace("%arena%", arenaId)
+                    .replace("%world%", config.gameWorld)
+                    .replace("%players%", playerNames)
+                    .replace("%player_count%", String.valueOf(alivePlayers.size()));
+
+            if (base.contains("%player%") || base.contains("%uuid%")) {
+                for (Player player : alivePlayers) {
+                    dispatchGameStartCommand(base
+                            .replace("%player%", player.getName())
+                            .replace("%uuid%", player.getUniqueId().toString()));
+                }
+            } else {
+                dispatchGameStartCommand(base);
+            }
+        }
+    }
+
+    private void dispatchGameStartCommand(String command) {
+        try {
+            if (!Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command)) {
+                plugin.getLogger().warning(
+                        "Game-start command failed for arena " + arenaId + ": " + command);
+            }
+        } catch (Exception e) {
+            plugin.getLogger().warning(
+                    "Game-start command errored for arena " + arenaId + ": " + command
+                            + " (" + e.getMessage() + ")");
+        }
     }
 
     /**

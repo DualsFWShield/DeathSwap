@@ -69,6 +69,19 @@ gamerules:
   freeze_damage: "true"
 
 # ==========================================
+#           GAME-START COMMANDS
+# ==========================================
+# Commandes console exécutées au lancement de la partie, après la
+# téléportation des joueurs. %player% = exécutée pour chaque joueur,
+# sinon exécutée une seule fois. Placeholders : %player%, %uuid%,
+# %arena%, %world%, %players%, %player_count%.
+# Sans cette clé, la liste globale de config.yml est utilisée.
+# Kit de départ, par exemple :
+# game-start-commands:
+#   - "give %player% minecraft:water_bucket"
+#   - "give %player% minecraft:bread 8"
+
+# ==========================================
 #           STRUCTURES (SEEDS)
 # ==========================================
 # Liste des seeds disponibles pour la génération du monde
