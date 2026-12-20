@@ -29,6 +29,7 @@ public class ConfigManager {
 
     private String teleportCommand;
     private List<String> worldResetCommands;
+    private List<String> gameStartCommands = new ArrayList<>();
     private final Map<GameType, String> prefixes = new java.util.HashMap<>();
 
     // Feature toggles
@@ -86,6 +87,11 @@ public class ConfigManager {
             this.worldResetCommands.add("cwr edit %world% setSeed %seed%");
             this.worldResetCommands.add("cwr reset %world%");
         }
+
+        // Commands run from the console when a game starts (starter kit, etc.).
+        // A command containing %player% is run once per player; any other
+        // command is run once. Per-arena lists override this global list.
+        this.gameStartCommands = new ArrayList<>(config.getStringList("game-start-commands"));
 
         // Load prefixes per mode
         prefixes.clear();
@@ -360,6 +366,8 @@ public class ConfigManager {
         clone.maxTeams = source.maxTeams;
         clone.teamAutoAssign = source.teamAutoAssign;
 
+        clone.gameStartCommands = source.gameStartCommands == null ? null
+                : new ArrayList<>(source.gameStartCommands);
         clone.seeds = new ArrayList<>(source.seeds);
         clone.gamerules = new HashMap<>(source.gamerules);
 
@@ -515,6 +523,11 @@ public class ConfigManager {
         } else {
             ac.worldResetCommands = null; // Use global default
         }
+        if (section.contains("game-start-commands")) {
+            ac.gameStartCommands = section.getStringList("game-start-commands");
+        } else {
+            ac.gameStartCommands = null; // Use global default
+        }
 
         return ac;
     }
@@ -528,6 +541,7 @@ public class ConfigManager {
         config.set("hub-world", hubWorld);
         config.set("teleport-command", teleportCommand);
         config.set("world-reset-commands", worldResetCommands);
+        config.set("game-start-commands", gameStartCommands);
 
         // Save prefixes
         for (Map.Entry<GameType, String> entry : prefixes.entrySet()) {
@@ -647,6 +661,9 @@ public class ConfigManager {
         if (ac.worldResetCommands != null) {
             config.set("world-reset-commands", ac.worldResetCommands);
         }
+        if (ac.gameStartCommands != null) {
+            config.set("game-start-commands", ac.gameStartCommands);
+        }
 
         config.set("seeds", seedMaps);
 
@@ -727,6 +744,10 @@ public class ConfigManager {
 
     public List<String> getWorldResetCommands() {
         return worldResetCommands;
+    }
+
+    public List<String> getGameStartCommands() {
+        return gameStartCommands;
     }
 
     // --- Inner classes ---
@@ -840,6 +861,9 @@ public class ConfigManager {
         // Command overrides (null = use global default)
         public String teleportCommand = null;
         public List<String> worldResetCommands = null;
+        // Console commands run when the game starts (null = use global list,
+        // empty list = run none for this arena). %player% runs per player.
+        public List<String> gameStartCommands = null;
 
         public ArenaConfig() {
             // Default gamerules (1.21+ snake_case names) — DeathSwap preset

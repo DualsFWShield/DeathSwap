@@ -6,14 +6,14 @@
 
     <groupId>be.dualsfwshield</groupId>
     <artifactId>deathswap</artifactId>
-    <version>2.1.0</version>
+    <version>2.2.0</version>
     <packaging>jar</packaging>
 
     <name>DeathSwap</name>
-    <description>Professional DeathSwap minigame plugin for Paper 1.21.11</description>
+    <description>Professional DeathSwap minigame plugin for Paper 26.4.1</description>
 
     <properties>
-        <java.version>21</java.version>
+        <java.version>25</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
@@ -28,7 +28,7 @@
         <dependency>
             <groupId>io.papermc.paper</groupId>
             <artifactId>paper-api</artifactId>
-            <version>1.21.11-R0.1-SNAPSHOT</version>
+            <version>26.4.1.build.79-alpha</version>
             <scope>provided</scope>
         </dependency>
     </dependencies>

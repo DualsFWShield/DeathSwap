@@ -1,7 +1,7 @@
 name: DeathSwap
 version: ${project.version}
 main: be.dualsfwshield.deathswap.DeathSwapPlugin
-api-version: '1.21.11' # Requires 1.21.11+ (snake_case gamerules)
+api-version: '26.4' # Requires Minecraft 26.4+ / Java 25
 description: Professional DeathSwap minigame with DeathShuffle and BlockShuffle modes
 authors: [DualsFWShield]
 website: https://dualsfwshield.be

@@ -2,7 +2,7 @@
 
 > **[English Wiki](WIKI_EN.md)**
 >
-> Documentation technique complète du plugin DeathSwap pour **Paper 1.21.11** (et forks compatibles : Purpur, etc.). Testé en 1.21.11.
+> Documentation technique complète du plugin DeathSwap pour **Paper 26.4.1** (et forks compatibles : Purpur, etc.). Compilé pour 26.4.1.
 >
 > ⚠️ **Non compatible Spigot/Bukkit** — Le plugin utilise l'API Adventure native de Paper.
 
@@ -264,6 +264,16 @@ gamerules:
   fire_damage: "true"
   freeze_damage: "true"
 
+# Commandes console exécutées au lancement de la partie, après la
+# téléportation des joueurs. %player% = exécutée pour chaque joueur,
+# sinon exécutée une seule fois. Placeholders : %player%, %uuid%,
+# %arena%, %world%, %players%, %player_count%. Sans cette clé, la liste
+# globale game-start-commands de config.yml est utilisée ; [] la désactive
+# pour cette arène. Kit de départ, par exemple :
+# game-start-commands:
+#   - "give %player% minecraft:water_bucket"
+#   - "give %player% minecraft:bread 8"
+
 # ==========================================
 #           STRUCTURES (SEEDS)
 # ==========================================
@@ -310,7 +320,7 @@ Modifiable via :
 
 ## 🎮 Gamerules
 
-Les gamerules Minecraft sont configurables **par arène**, en format **snake_case** (standard Minecraft 1.21.11+).
+Les gamerules Minecraft sont configurables **par arène**, en format **snake_case** (standard Minecraft 26.4.1+).
 
 ### Gamerules par défaut
 
@@ -775,8 +785,8 @@ worlds:
 
 ### Le plugin ne démarre pas
 
-- Vérifiez que Java 21+ est installé (`java -version`)
-- Vérifiez que **Paper 1.21.11** (ou un fork comme Purpur) est utilisé — Spigot/Bukkit ne sont **pas** supportés
+- Vérifiez que Java 25+ est installé (`java -version`)
+- Vérifiez que **Paper 26.4.1** (ou un fork comme Purpur) est utilisé — Spigot/Bukkit ne sont **pas** supportés
 - Vérifiez les logs de la console pour les erreurs
 
 ### Les mondes ne se chargent pas

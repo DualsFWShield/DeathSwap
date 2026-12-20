@@ -15,6 +15,21 @@ prefixes:
   blockshuffle: "&8[&bBlockShuffle&8]"
 
 # =========================================
+#   Game-start commands
+# =========================================
+# Console commands run when a game starts, after players are teleported
+# into the game world. A command containing %player% runs once per player;
+# any other command runs once. Placeholders: %player%, %uuid%, %arena%,
+# %world%, %players%, %player_count%. A leading / is optional.
+# An arena can override this list with its own game-start-commands
+# in arenas/<id>.yml (use [] there to disable it for that arena).
+# Starter kit example:
+# game-start-commands:
+#   - "give %player% minecraft:water_bucket"
+#   - "give %player% minecraft:bread 8"
+game-start-commands: []
+
+# =========================================
 #   Features & Toggles
 # =========================================
 

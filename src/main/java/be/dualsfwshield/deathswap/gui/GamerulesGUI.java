@@ -396,14 +396,14 @@ public class GamerulesGUI implements Listener {
             if (val != null)
                 return val;
         }
-        String name = rule.getName();
-        if (name.equals("randomTickSpeed"))
+        String name = rule.getKey().getKey();
+        if (name.equals("random_tick_speed"))
             return 3;
-        if (name.equals("maxEntityCramming"))
+        if (name.equals("max_entity_cramming"))
             return 24;
-        if (name.equals("maxCommandChainLength"))
+        if (name.equals("max_command_chain_length"))
             return 65536;
-        if (name.equals("spawnRadius"))
+        if (name.equals("spawn_radius"))
             return 10;
         return 0;
     }
