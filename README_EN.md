@@ -76,7 +76,7 @@
 
 | Component       | Version | Required                                                            |
 | --------------- | ------- | ------------------------------------------------------------------- |
-| Java            | 21+     | ✅                                                                  |
+| Java            | 25+     | ✅                                                                  |
 | Paper (or fork) | 26.4.1 | ✅ Paper, Purpur, etc. — **not** Spigot/Bukkit                     |
 | Multiverse-Core | 4.x     | ⬜ Recommended (world management/TP) — can be used without        |
 | CyberWorldReset | *       | ⬜ Optional (world regeneration)                                   |

@@ -66,7 +66,7 @@
 
 | Component | Version | Status |
 |-----------|---------|--------|
-| Java | 21+ | ✅ Required |
+| Java | 25+ | ✅ Required |
 | Paper (or fork) | 26.4.1 | ✅ Required |
 | Multiverse-Core | 4.x | ⬜ Recommended |
 | CyberWorldReset | * | ⬜ Optional |
