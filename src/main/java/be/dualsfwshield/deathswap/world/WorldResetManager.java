@@ -2,13 +2,12 @@ package be.dualsfwshield.deathswap.world;
 
 import be.dualsfwshield.deathswap.ConfigManager;
 import be.dualsfwshield.deathswap.DeathSwapPlugin;
+import be.dualsfwshield.deathswap.util.Compat;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
-import org.bukkit.GameRule;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
-import org.bukkit.Registry;
 import org.bukkit.World;
 import org.bukkit.WorldBorder;
 import org.bukkit.WorldCreator;
@@ -86,12 +85,18 @@ public class WorldResetManager {
     // Optional Multiverse-Core reflection hook
     private final boolean multiverseEnabled;
     private final Object multiverseCore;
+    // true on Minecraft 26.1+ (namespaced dimensions folder), false on 1.18.2 - 1.21.11
+    private final boolean usesNamespacedDimensionLayout;
 
     public WorldResetManager(DeathSwapPlugin plugin) {
         this.plugin = plugin;
         this.defaultLevelName = resolveDefaultLevelName();
         this.paperWorldConfigVersion = detectPaperWorldConfigVersion();
         this.trashRoot = plugin.getDataFolder().toPath().resolve(".world_trash");
+        World defWorld = getDefaultWorld();
+        this.usesNamespacedDimensionLayout = Compat.hasWorldCreatorOfKey()
+                && defWorld != null
+                && Files.isDirectory(defWorld.getWorldFolder().toPath().resolve("dimensions"));
 
         AtomicInteger threadCounter = new AtomicInteger(1);
         this.ioExecutor = Executors.newFixedThreadPool(2, runnable -> {
@@ -159,10 +164,12 @@ public class WorldResetManager {
 
         Set<String> loadedKeys = new HashSet<>();
         for (World w : Bukkit.getWorlds()) {
+            loadedKeys.add(w.getName());
             if (DIMENSION_NAMESPACE.equals(w.getKey().getNamespace())) {
                 loadedKeys.add(w.getKey().getKey());
             }
         }
+        Path worldContainer = Bukkit.getWorldContainer().toPath();
 
         ioExecutor.execute(() -> {
             if (Files.exists(trashRoot)) {
@@ -178,6 +185,21 @@ public class WorldResetManager {
                     }
                 } catch (IOException e) {
                     plugin.getLogger().log(Level.WARNING, "Failed to scan orphan DeathSwap dimensions", e);
+                }
+            }
+            // Legacy layout (Paper 1.18.2 - 1.21.11): ds_slot_* directly in world container
+            if (Files.isDirectory(worldContainer)) {
+                try (Stream<Path> children = Files.list(worldContainer)) {
+                    for (Path child : children.toList()) {
+                        String folderName = child.getFileName().toString();
+                        if (folderName.startsWith("ds_slot_")
+                                && !loadedKeys.contains(folderName)
+                                && Files.isDirectory(child)) {
+                            deleteDirectoryQuietly(child);
+                        }
+                    }
+                } catch (IOException e) {
+                    plugin.getLogger().log(Level.WARNING, "Failed to scan orphan legacy ds_slot_* worlds", e);
                 }
             }
         });
@@ -212,7 +234,8 @@ public class WorldResetManager {
     }
 
     public boolean isEphemeralWorld(World world) {
-        return world != null && DIMENSION_NAMESPACE.equals(world.getKey().getNamespace());
+        return world != null && (DIMENSION_NAMESPACE.equals(world.getKey().getNamespace())
+                || world.getName().startsWith("ds_slot_"));
     }
 
     public boolean isMultiverseEnabled() {
@@ -285,7 +308,7 @@ public class WorldResetManager {
                     continue;
                 }
                 NamespacedKey candidateKey = new NamespacedKey(plugin, "ds_slot_" + slot);
-                if (resettingKeys.contains(candidateKey) || Bukkit.getWorld(candidateKey) != null) {
+                if (resettingKeys.contains(candidateKey) || Compat.getWorld(candidateKey) != null) {
                     continue;
                 }
                 Path candidateFolder = resolveDimensionFolder(candidateKey);
@@ -326,7 +349,7 @@ public class WorldResetManager {
             long parsedSeed = parseSeed(seedString, null);
 
             // Safety: if somehow still loaded in this slot, unload it first
-            World loadedInSlot = Bukkit.getWorld(finalKey);
+            World loadedInSlot = Compat.getWorld(finalKey);
             if (loadedInSlot != null) {
                 evacuatePlayersSync(loadedInSlot, fallback);
                 clearDragonBossBar(loadedInSlot);
@@ -505,9 +528,7 @@ public class WorldResetManager {
             resettingKeys.add(key);
         }
         try {
-            WorldCreator creator = (key != null)
-                    ? WorldCreator.ofKey(key)
-                    : new WorldCreator(legacyName);
+            WorldCreator creator = Compat.createWorldCreator(key, legacyName, usesNamespacedDimensionLayout);
             creator.environment(env != null ? env : World.Environment.NORMAL);
             creator.seed(seed);
             creator.generateStructures(true);
@@ -540,7 +561,7 @@ public class WorldResetManager {
             }
             return;
         }
-        World world = Bukkit.getWorld(key);
+        World world = Compat.getWorld(key);
         if (world != null) {
             if (isDefaultWorld(world.getName())) {
                 if (slot != null) {
@@ -890,7 +911,7 @@ public class WorldResetManager {
             int clampedView = Math.min(32, effectiveView);
             try {
                 world.setViewDistance(clampedView);
-            } catch (IllegalArgumentException ignored) {
+            } catch (Throwable ignored) {
             }
             effectiveView = clampedView;
         } else {
@@ -901,7 +922,7 @@ public class WorldResetManager {
             int clampedSim = Math.min(32, Math.min(opt.simulationDistance, effectiveView));
             try {
                 world.setSimulationDistance(clampedSim);
-            } catch (IllegalArgumentException ignored) {
+            } catch (Throwable ignored) {
             }
         }
 
@@ -916,11 +937,8 @@ public class WorldResetManager {
             setSpawnCapSafely(world, SpawnCategory.AXOLOTL, opt.axolotlLimit, 80);
         }
 
-        // 4. Disable legacy spawn chunk radius if the gamerule is registered
-        GameRule<?> spawnChunkRule = Registry.GAME_RULE.get(NamespacedKey.minecraft("spawn_chunk_radius"));
-        if (spawnChunkRule != null && spawnChunkRule.getType() == Integer.class) {
-            world.setGameRule((GameRule<Integer>) spawnChunkRule, 0);
-        }
+        // 4. Disable spawn chunks (gamerule on 1.20.5+, setKeepSpawnInMemory on 1.18.2 - 1.20.4)
+        Compat.disableSpawnChunks(world);
     }
 
     private void setSpawnCapSafely(World world, SpawnCategory category, int limit, int ticksPerSpawn) {
@@ -929,7 +947,7 @@ public class WorldResetManager {
             if (ticksPerSpawn >= 0) {
                 world.setTicksPerSpawns(category, ticksPerSpawn);
             }
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
         }
     }
 
@@ -987,7 +1005,7 @@ public class WorldResetManager {
             return;
         }
         for (NamespacedKey key : activeEphemeralKeys.values()) {
-            World world = Bukkit.getWorld(key);
+            World world = Compat.getWorld(key);
             if (world == null) {
                 continue;
             }
@@ -1030,14 +1048,20 @@ public class WorldResetManager {
     // =========================================
 
     private Path resolveDimensionFolder(NamespacedKey key) {
-        World defaultWorld = getDefaultWorld();
-        if (defaultWorld == null || key == null) {
+        if (key == null) {
             return null;
         }
-        return defaultWorld.getWorldFolder().toPath()
-                .resolve("dimensions")
-                .resolve(key.getNamespace())
-                .resolve(key.getKey());
+        if (usesNamespacedDimensionLayout) {
+            World defaultWorld = getDefaultWorld();
+            if (defaultWorld == null) {
+                return null;
+            }
+            return defaultWorld.getWorldFolder().toPath()
+                    .resolve("dimensions")
+                    .resolve(key.getNamespace())
+                    .resolve(key.getKey());
+        }
+        return Bukkit.getWorldContainer().toPath().resolve(key.getKey());
     }
 
     private File resolveDedicatedWorldFolder(String worldName) {
@@ -1219,7 +1243,7 @@ public class WorldResetManager {
         World fallback = getDefaultWorld();
         for (Map.Entry<String, NamespacedKey> entry : new ArrayList<>(activeEphemeralKeys.entrySet())) {
             activeEphemeralKeys.remove(entry.getKey());
-            World world = Bukkit.getWorld(entry.getValue());
+            World world = Compat.getWorld(entry.getValue());
             if (world != null) {
                 evacuatePlayersSync(world, fallback);
                 clearDragonBossBar(world);

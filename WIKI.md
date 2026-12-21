@@ -2,7 +2,7 @@
 
 > **[English Wiki](WIKI_EN.md)**
 >
-> Documentation technique complète du plugin DeathSwap pour **Paper 26.4.1** (et forks compatibles : Purpur, etc.). Compilé pour 26.4.1.
+> Documentation technique complète du plugin DeathSwap pour **Paper 1.18.2 – 26.4.1+** (et forks compatibles : Purpur, etc.). Compilé pour **Java 17+** (`api-version: '1.18'`).
 >
 > ⚠️ **Non compatible Spigot/Bukkit** — Le plugin utilise l'API Adventure native de Paper.
 
@@ -385,7 +385,7 @@ Modifiable via :
 
 ## 🎮 Gamerules
 
-Les gamerules Minecraft sont configurables **par arène**, en format **snake_case** (standard Minecraft 26.4.1+).
+Les gamerules Minecraft sont configurables **par arène** — les formats **snake_case** (1.21.11+/26.x) et **camelCase** (1.18.2–1.21.10) sont automatiquement traduits par `util/Compat.java`.
 
 ### Gamerules par défaut
 
@@ -414,7 +414,7 @@ Les gamerules Minecraft sont configurables **par arène**, en format **snake_cas
 2. **Commande Set** : `/ds admin gamerule <arène> set <règle> <valeur>`
 3. **Commande Remove** : `/ds admin gamerule <arène> remove <règle>`
 
-> **Important :** Les clés utilisent le format **snake_case** (ex: `keep_inventory`, pas `keepInventory`).
+> **Info :** Les clés en `snake_case` (ex: `keep_inventory`) et `camelCase` (ex: `keepInventory`) sont toutes deux reconnues et converties automatiquement selon la version du serveur.
 
 ---
 
@@ -802,8 +802,8 @@ world-optimization:
 
 ### Le plugin ne démarre pas
 
-- Vérifiez que Java 25+ est installé (`java -version`)
-- Vérifiez que **Paper 26.4.1** (ou un fork comme Purpur) est utilisé — Spigot/Bukkit ne sont **pas** supportés
+- Vérifiez que Java 17+ est installé (`java -version`)
+- Vérifiez que **Paper 1.18.2 – 26.4.1+** (ou un fork comme Purpur) est utilisé — Spigot/Bukkit ne sont **pas** supportés
 - Vérifiez les logs de la console pour les erreurs
 
 ### Les mondes ne se chargent pas
@@ -843,7 +843,7 @@ world-optimization:
 
 ### Les gamerules ne s'appliquent pas
 
-- Vérifiez que les clés utilisent le format **snake_case** (`keep_inventory`, pas `keepInventory`)
+- Les clés `snake_case` et `camelCase` sont traduites automatiquement ; vérifiez que la gamerule existe dans votre version de Minecraft
 - Les gamerules ne s'appliquent qu'au début de la partie
 
 ---
@@ -1227,7 +1227,7 @@ int activeWorlds = plugin.getWorldResetManager().getActiveEphemeralWorldCount();
 - 🌍 Mode solo-monde par défaut (`world` uniquement au repos, dimensions éphémères `deathswap:ds_slot_<N>` créées au lancement et supprimées à la fin)
 - ♾️ Instances dynamiques à la volée illimitées (`dynamic-instances`) avec pool global de slots réutilisables
 - 🧠 Optimisations RAM & CPU invisibles (`world-optimization`) : WorldBorder, view/simulation distance, mob caps (sans chauves-souris), injection `paper-world.yml`, sweep périodique des chunks inactifs
-- 🚀 Téléportation et préchargement de chunks asynchrones natifs Paper 26.4.1 / Java 25 (`load-time: 5`)
+- 🚀 Rétrocompatibilité complète **Paper 1.18.2 – 26.4.1+** / Java 17+ via `util/Compat.java` (téléportation et préchargement async natifs, `load-time: 5`)
 - 🛠️ Nouvelles propriétés admin (`singleworld`, `worldborder`, `swapblindnessduration`, `forcestart`, `preventcancel`) et commandes `game-start-commands`
 
 ### v1.0.0

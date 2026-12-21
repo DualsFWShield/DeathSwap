@@ -25,6 +25,7 @@ import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
+import be.dualsfwshield.deathswap.util.Compat;
 import be.dualsfwshield.deathswap.util.Lang;
 
 /**
@@ -95,7 +96,10 @@ public class GameListener implements Listener {
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (player.isOnline()) {
                 player.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 200, 0, false, false));
-                player.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 100, 4, false, false));
+                PotionEffectType resistance = Compat.getResistanceEffect();
+                if (resistance != null) {
+                    player.addPotionEffect(new PotionEffect(resistance, 100, 4, false, false));
+                }
             }
         }, 5L); // Slight delay to ensure player is fully spawned
     }

@@ -3,6 +3,7 @@ package be.dualsfwshield.deathswap.gui;
 import be.dualsfwshield.deathswap.ConfigManager;
 import be.dualsfwshield.deathswap.DeathSwapPlugin;
 import be.dualsfwshield.deathswap.SwapMode;
+import be.dualsfwshield.deathswap.util.Compat;
 import be.dualsfwshield.deathswap.util.Lang;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -94,7 +95,10 @@ public class SwapTimerGUI implements Listener {
             if (isSelected) {
                 lore.add(Component.empty());
                 lore.add(colorize(Lang.get("gui-timer-selected")));
-                meta.addEnchant(Enchantment.UNBREAKING, 1, true);
+                Enchantment glow = Compat.getUnbreakingEnchantment();
+                if (glow != null) {
+                    meta.addEnchant(glow, 1, true);
+                }
                 meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
             } else {
                 lore.add(Component.empty());
@@ -122,7 +126,10 @@ public class SwapTimerGUI implements Listener {
                 isFixed ? Lang.get("gui-timer-fixed-shiftright") : "");
         if (isFixed) {
             ItemMeta fixedMeta = fixedItem.getItemMeta();
-            fixedMeta.addEnchant(Enchantment.UNBREAKING, 1, true);
+            Enchantment glow = Compat.getUnbreakingEnchantment();
+            if (glow != null) {
+                fixedMeta.addEnchant(glow, 1, true);
+            }
             fixedMeta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
             fixedItem.setItemMeta(fixedMeta);
         }
@@ -140,7 +147,10 @@ public class SwapTimerGUI implements Listener {
                         : Lang.get("gui-timer-click-activate"));
         if (isRandom) {
             ItemMeta randomMeta = randomItem.getItemMeta();
-            randomMeta.addEnchant(Enchantment.UNBREAKING, 1, true);
+            Enchantment glow = Compat.getUnbreakingEnchantment();
+            if (glow != null) {
+                randomMeta.addEnchant(glow, 1, true);
+            }
             randomMeta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
             randomItem.setItemMeta(randomMeta);
         }
@@ -187,15 +197,14 @@ public class SwapTimerGUI implements Listener {
     public void onClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player))
             return;
-        if (event.getView().title() == null)
-            return;
+        Component viewTitle = Compat.getViewTitle(event);
         Component expectedTitle = Lang.getComponent("gui-timer-title");
-        if (!expectedTitle.equals(event.getView().title()))
+        if (!expectedTitle.equals(viewTitle))
             return;
 
         event.setCancelled(true);
 
-        String arenaId = getArenaIdFromInventory(event.getView().getTopInventory());
+        String arenaId = getArenaIdFromInventory(Compat.getTopInventory(event));
         ConfigManager.ArenaConfig config = plugin.getConfigManager().getArenaConfig(arenaId);
         if (config == null)
             return;

@@ -2,6 +2,7 @@ package be.dualsfwshield.deathswap.gui;
 
 import be.dualsfwshield.deathswap.ConfigManager;
 import be.dualsfwshield.deathswap.DeathSwapPlugin;
+import be.dualsfwshield.deathswap.util.Compat;
 import be.dualsfwshield.deathswap.util.Lang;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -10,7 +11,6 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.GameRule;
 import org.bukkit.Material;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -54,10 +54,10 @@ public class GamerulesGUI implements Listener {
         List<RuleEntry> boolRules = new ArrayList<>();
         List<RuleEntry> intRules = new ArrayList<>();
 
-        for (GameRule<?> rule : org.bukkit.Registry.GAME_RULE) {
+        for (GameRule<?> rule : Compat.getAllGameRules()) {
             if (rule == null)
                 continue;
-            String key = rule.getKey().getKey();
+            String key = Compat.getGameRuleName(rule);
             if (key.equalsIgnoreCase("pvp"))
                 continue;
 
@@ -166,7 +166,7 @@ public class GamerulesGUI implements Listener {
     // ── Item builders ───────────────────────────────────────────────────
 
     private ItemStack buildBoolItem(String rule, ConfigManager.ArenaConfig config) {
-        String valueStr = config.gamerules.getOrDefault(rule, "false");
+        String valueStr = Compat.getGameruleConfigValue(config.gamerules, rule, "false");
         boolean enabled = Boolean.parseBoolean(valueStr);
 
         ItemStack item = new ItemStack(enabled ? Material.LIME_DYE : Material.GRAY_DYE);
@@ -187,7 +187,7 @@ public class GamerulesGUI implements Listener {
     }
 
     private ItemStack buildIntItem(String rule, ConfigManager.ArenaConfig config) {
-        String valueStr = config.gamerules.getOrDefault(rule, "0");
+        String valueStr = Compat.getGameruleConfigValue(config.gamerules, rule, "0");
         int currentValue;
         try {
             currentValue = Integer.parseInt(valueStr);
@@ -226,8 +226,7 @@ public class GamerulesGUI implements Listener {
     @EventHandler
     public void onInventoryClick(InventoryClickEvent event) {
         String expectedTitlePrefix = Lang.get("gui-gamerules-title").replace("%arena%", "");
-        String rawTitle = PlainTextComponentSerializer.plainText()
-                .serialize(event.getView().title());
+        String rawTitle = Compat.getViewTitlePlain(event);
 
         if (!rawTitle.contains(expectedTitlePrefix))
             return;
@@ -263,7 +262,7 @@ public class GamerulesGUI implements Listener {
         // Previous page
         if (slot == 45 && clicked.getType() == Material.SPECTRAL_ARROW) {
             int currentPage = playerPages.getOrDefault(player.getUniqueId(), 0);
-            player.playSound(player.getLocation(), Sound.ITEM_BOOK_PAGE_TURN, 1f, 1f);
+            Compat.playSound(player, "item.book.page_turn", 1f, 1f);
             open(player, arenaName, currentPage - 1);
             return;
         }
@@ -271,7 +270,7 @@ public class GamerulesGUI implements Listener {
         // Next page
         if (slot == 53 && clicked.getType() == Material.SPECTRAL_ARROW) {
             int currentPage = playerPages.getOrDefault(player.getUniqueId(), 0);
-            player.playSound(player.getLocation(), Sound.ITEM_BOOK_PAGE_TURN, 1f, 1f);
+            Compat.playSound(player, "item.book.page_turn", 1f, 1f);
             open(player, arenaName, currentPage + 1);
             return;
         }
@@ -289,7 +288,7 @@ public class GamerulesGUI implements Listener {
                         .append(Component.text("Gamerules reset to Minecraft defaults!", NamedTextColor.AQUA)));
             }
             plugin.getConfigManager().saveArena(config);
-            player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1f);
+            Compat.playSound(player, "entity.experience_orb.pickup", 1f, 1f);
             open(player, arenaName);
             return;
         }
@@ -304,18 +303,18 @@ public class GamerulesGUI implements Listener {
 
         // Boolean gamerule toggle
         if (clicked.getType() == Material.LIME_DYE || clicked.getType() == Material.GRAY_DYE) {
-            String current = config.gamerules.getOrDefault(ruleName, "false");
+            String current = Compat.getGameruleConfigValue(config.gamerules, ruleName, "false");
             boolean newVal = !Boolean.parseBoolean(current);
-            config.gamerules.put(ruleName, String.valueOf(newVal));
+            Compat.setGameruleConfigValue(config.gamerules, ruleName, String.valueOf(newVal));
 
             plugin.getConfigManager().saveArena(config);
-            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1f, 2f);
+            Compat.playSound(player, "block.note_block.pling", 1f, 2f);
             open(player, arenaName);
         }
 
         // Integer gamerule +/- adjustment
         if (clicked.getType() == Material.REPEATER) {
-            String currentStr = config.gamerules.getOrDefault(ruleName, "0");
+            String currentStr = Compat.getGameruleConfigValue(config.gamerules, ruleName, "0");
             int currentVal;
             try {
                 currentVal = Integer.parseInt(currentStr);
@@ -338,9 +337,9 @@ public class GamerulesGUI implements Listener {
             if (currentVal < -1)
                 currentVal = -1;
 
-            config.gamerules.put(ruleName, String.valueOf(currentVal));
+            Compat.setGameruleConfigValue(config.gamerules, ruleName, String.valueOf(currentVal));
             plugin.getConfigManager().saveArena(config);
-            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1f, 1.5f);
+            Compat.playSound(player, "block.note_block.pling", 1f, 1.5f);
             open(player, arenaName);
         }
     }
@@ -366,10 +365,10 @@ public class GamerulesGUI implements Listener {
 
         World world = Bukkit.getWorlds().isEmpty() ? null : Bukkit.getWorlds().get(0);
 
-        for (GameRule<?> rule : org.bukkit.Registry.GAME_RULE) {
+        for (GameRule<?> rule : Compat.getAllGameRules()) {
             if (rule == null)
                 continue;
-            String key = rule.getKey().getKey();
+            String key = Compat.getGameRuleName(rule);
 
             if (rule.getType() == Boolean.class) {
                 boolean defaultVal = getVanillaDefault((GameRule<Boolean>) rule, world);
@@ -396,14 +395,14 @@ public class GamerulesGUI implements Listener {
             if (val != null)
                 return val;
         }
-        String name = rule.getKey().getKey();
-        if (name.equals("random_tick_speed"))
+        String name = Compat.getGameRuleName(rule);
+        if (name.equals("random_tick_speed") || name.equals("randomTickSpeed"))
             return 3;
-        if (name.equals("max_entity_cramming"))
+        if (name.equals("max_entity_cramming") || name.equals("maxEntityCramming"))
             return 24;
-        if (name.equals("max_command_chain_length"))
+        if (name.equals("max_command_chain_length") || name.equals("maxCommandChainLength"))
             return 65536;
-        if (name.equals("spawn_radius"))
+        if (name.equals("spawn_radius") || name.equals("spawnRadius"))
             return 10;
         return 0;
     }

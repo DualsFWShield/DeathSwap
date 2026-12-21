@@ -2,12 +2,12 @@ package be.dualsfwshield.deathswap.gui;
 
 import be.dualsfwshield.deathswap.ConfigManager;
 import be.dualsfwshield.deathswap.DeathSwapPlugin;
+import be.dualsfwshield.deathswap.util.Compat;
 import be.dualsfwshield.deathswap.util.Lang;
 
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
-import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -181,7 +181,8 @@ public class DeathShuffleGUI implements Listener {
 
     @EventHandler
     public void onInventoryClick(InventoryClickEvent event) {
-        if (!event.getView().getTitle()
+        String title = Compat.getViewTitleLegacy(event);
+        if (!title
                 .startsWith(ChatColor.translateAlternateColorCodes('&', Lang.get("gui-shuffle-title-deathshuffle"))))
             return;
 
@@ -221,7 +222,6 @@ public class DeathShuffleGUI implements Listener {
         int totalPages = (int) Math.ceil((double) filteredEntries.size() / ITEMS_PER_PAGE);
 
         // Parse page from title
-        String title = event.getView().getTitle();
         int page = 1;
         try {
             String pagePart = title.substring(title.lastIndexOf("(") + 1, title.lastIndexOf("/"));
@@ -252,18 +252,18 @@ public class DeathShuffleGUI implements Listener {
         // Pagination & Back
         if (slot == 45 && page > 1) {
             open(player, arenaId, page - 1);
-            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 1, 1);
+            Compat.playSound(player, "ui.button.click", 1, 1);
             return;
         }
         if (slot == 53 && page < totalPages) {
             open(player, arenaId, page + 1);
-            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 1, 1);
+            Compat.playSound(player, "ui.button.click", 1, 1);
             return;
         }
         if (slot == 49) {
             player.closeInventory();
             plugin.getSettingsGUI().open(player, arenaId);
-            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 1, 1);
+            Compat.playSound(player, "ui.button.click", 1, 1);
             return;
         }
 
@@ -278,7 +278,7 @@ public class DeathShuffleGUI implements Listener {
                 }
                 open(player, finalArenaId, 1);
             });
-            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 1, 1);
+            Compat.playSound(player, "ui.button.click", 1, 1);
             return;
         }
 
@@ -288,7 +288,7 @@ public class DeathShuffleGUI implements Listener {
                     : filter == FilterMode.ENABLED_ONLY ? FilterMode.DISABLED_ONLY : FilterMode.ALL;
             playerFilters.put(player.getUniqueId(), nextMode);
             open(player, arenaId, 1);
-            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 1, 1.2f);
+            Compat.playSound(player, "ui.button.click", 1, 1.2f);
             return;
         }
 
@@ -297,14 +297,14 @@ public class DeathShuffleGUI implements Listener {
             arenaConfig.deathShuffleRaceMode = !arenaConfig.deathShuffleRaceMode;
             plugin.getConfigManager().saveArena(arenaConfig);
             open(player, arenaId, page);
-            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 1, 1);
+            Compat.playSound(player, "ui.button.click", 1, 1);
             return;
         }
         if (slot == 50 && arenaConfig != null) {
             arenaConfig.deathShuffleUniqueCauses = !arenaConfig.deathShuffleUniqueCauses;
             plugin.getConfigManager().saveArena(arenaConfig);
             open(player, arenaId, page);
-            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 1, 1);
+            Compat.playSound(player, "ui.button.click", 1, 1);
             return;
         }
 
@@ -315,7 +315,7 @@ public class DeathShuffleGUI implements Listener {
             }
             config.save();
             open(player, arenaId, page);
-            player.playSound(player.getLocation(), Sound.BLOCK_WOOD_BREAK, 1, 0.8f);
+            Compat.playSound(player, "block.wood.break", 1, 0.8f);
             
             for (be.dualsfwshield.deathswap.GameInstance inst : plugin.getArenaManager().getAllArenas()) {
                 if (inst instanceof be.dualsfwshield.deathswap.modes.DeathShuffleInstance dsi) {
@@ -330,7 +330,7 @@ public class DeathShuffleGUI implements Listener {
             }
             config.save();
             open(player, arenaId, page);
-            player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1, 2f);
+            Compat.playSound(player, "entity.player.levelup", 1, 2f);
             
             for (be.dualsfwshield.deathswap.GameInstance inst : plugin.getArenaManager().getAllArenas()) {
                 if (inst instanceof be.dualsfwshield.deathswap.modes.DeathShuffleInstance dsi) {
@@ -354,8 +354,8 @@ public class DeathShuffleGUI implements Listener {
                 boolean newState = !entry.enabled();
                 config.setEnabled(entry.cause(), newState);
                 changed = true;
-                player.playSound(player.getLocation(),
-                        newState ? Sound.ENTITY_EXPERIENCE_ORB_PICKUP : Sound.BLOCK_WOOD_BREAK, 1, 1);
+                Compat.playSound(player,
+                        newState ? "entity.experience_orb.pickup" : "block.wood.break", 1, 1);
             } else if (event.getClick().isRightClick()) {
                 // Cycle difficulty 1->2->3->4->1
                 int newDiff = entry.difficulty() + 1;
@@ -365,7 +365,7 @@ public class DeathShuffleGUI implements Listener {
                 changed = true;
 
                 float pitch = newDiff == 1 ? 1.0f : newDiff == 2 ? 1.2f : newDiff == 3 ? 1.4f : 1.6f;
-                player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 1, pitch);
+                Compat.playSound(player, "ui.button.click", 1, pitch);
             }
 
             if (changed) {
@@ -435,7 +435,7 @@ public class DeathShuffleGUI implements Listener {
             case "CRAMMING":
                 return Material.MINECART;
             case "SONIC_BOOM":
-                return Material.ECHO_SHARD;
+                return Compat.material("ECHO_SHARD", Material.ENDER_PEARL);
             case "WORLD_BORDER":
                 return Material.BARRIER;
             case "SUICIDE":

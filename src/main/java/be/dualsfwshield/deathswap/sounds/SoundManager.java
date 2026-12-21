@@ -2,7 +2,7 @@ package be.dualsfwshield.deathswap.sounds;
 
 import be.dualsfwshield.deathswap.ConfigManager;
 import be.dualsfwshield.deathswap.DeathSwapPlugin;
-import org.bukkit.Sound;
+import be.dualsfwshield.deathswap.util.Compat;
 import org.bukkit.entity.Player;
 
 import java.util.Collection;
@@ -49,15 +49,7 @@ public class SoundManager {
         if (sc == null)
             return;
 
-        try {
-            String key = normalizeSoundKey(sc.type());
-            Sound sound = org.bukkit.Registry.SOUNDS.get(org.bukkit.NamespacedKey.minecraft(key));
-            if (sound == null)
-                throw new IllegalArgumentException("Sound not found");
-            player.playSound(player.getLocation(), sound, sc.volume(), sc.pitch());
-        } catch (IllegalArgumentException e) {
-            plugin.getLogger().warning("Invalid sound type: " + sc.type() + " for event: " + eventName);
-        }
+        Compat.playSound(player, sc.type(), sc.volume(), sc.pitch());
     }
 
     /**
@@ -75,16 +67,8 @@ public class SoundManager {
         if (sc == null)
             return;
 
-        try {
-            String key = normalizeSoundKey(sc.type());
-            Sound sound = org.bukkit.Registry.SOUNDS.get(org.bukkit.NamespacedKey.minecraft(key));
-            if (sound == null)
-                throw new IllegalArgumentException("Sound not found");
-            for (Player player : players) {
-                player.playSound(player.getLocation(), sound, sc.volume(), sc.pitch());
-            }
-        } catch (IllegalArgumentException e) {
-            plugin.getLogger().warning("Invalid sound type: " + sc.type() + " for event: " + eventName);
+        for (Player player : players) {
+            Compat.playSound(player, sc.type(), sc.volume(), sc.pitch());
         }
     }
 }

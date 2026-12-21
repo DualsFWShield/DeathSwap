@@ -8,6 +8,7 @@ import be.dualsfwshield.deathswap.GameState;
 import be.dualsfwshield.deathswap.GameType;
 import be.dualsfwshield.deathswap.UIMode;
 import be.dualsfwshield.deathswap.TeamManager;
+import be.dualsfwshield.deathswap.util.Compat;
 import be.dualsfwshield.deathswap.util.Lang;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
@@ -19,6 +20,7 @@ import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitRunnable;
+import be.dualsfwshield.deathswap.util.Compat;
 import be.dualsfwshield.deathswap.util.Lang;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -123,25 +125,25 @@ public class BlockShuffleInstance extends GameInstance {
             Material.DRAGON_BREATH);
 
     // Materials exclusive to rare overworld biomes — auto-bumped to difficulty 3
-    private static final Set<Material> RARE_BIOME_MATERIALS = Set.of(
+    private static final Set<Material> RARE_BIOME_MATERIALS = Compat.materialSet(
             // Mushroom Island
-            Material.MYCELIUM, Material.MUSHROOM_STEM,
-            Material.RED_MUSHROOM_BLOCK, Material.BROWN_MUSHROOM_BLOCK,
-            // Deep Dark
-            Material.SCULK, Material.SCULK_CATALYST, Material.SCULK_SENSOR,
-            Material.SCULK_SHRIEKER, Material.SCULK_VEIN,
+            "MYCELIUM", "MUSHROOM_STEM",
+            "RED_MUSHROOM_BLOCK", "BROWN_MUSHROOM_BLOCK",
+            // Deep Dark (1.19+ — skipped gracefully on 1.18.2)
+            "SCULK", "SCULK_CATALYST", "SCULK_SENSOR",
+            "SCULK_SHRIEKER", "SCULK_VEIN",
             // Ice Spikes / Frozen
-            Material.PACKED_ICE, Material.BLUE_ICE,
+            "PACKED_ICE", "BLUE_ICE",
             // Badlands
-            Material.TERRACOTTA, Material.RED_SAND,
+            "TERRACOTTA", "RED_SAND",
             // Lush Caves
-            Material.MOSS_BLOCK, Material.SPORE_BLOSSOM, Material.BIG_DRIPLEAF,
+            "MOSS_BLOCK", "SPORE_BLOSSOM", "BIG_DRIPLEAF",
             // Amethyst Geodes
-            Material.AMETHYST_BLOCK, Material.AMETHYST_CLUSTER, Material.CALCITE, Material.BUDDING_AMETHYST,
+            "AMETHYST_BLOCK", "AMETHYST_CLUSTER", "CALCITE", "BUDDING_AMETHYST",
             // Ocean Monuments
-            Material.PRISMARINE, Material.SEA_LANTERN, Material.SPONGE,
+            "PRISMARINE", "SEA_LANTERN", "SPONGE",
             // Jungle
-            Material.BAMBOO);
+            "BAMBOO");
 
     private final Map<UUID, ShuffleTarget> playerTargets = new HashMap<>();
 

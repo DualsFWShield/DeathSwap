@@ -1,5 +1,6 @@
 package be.dualsfwshield.deathswap;
 
+import be.dualsfwshield.deathswap.util.Compat;
 import be.dualsfwshield.deathswap.util.Lang;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
@@ -11,10 +12,8 @@ import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
-import org.bukkit.GameRule;
 import org.bukkit.Location;
 import org.bukkit.Material;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
@@ -255,7 +254,7 @@ public class GameInstance {
             // Ready
             readyPlayers.add(player);
             broadcastLobby(Lang.get("lobby-ready", "%player%", player.getName()));
-            player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1f);
+            Compat.playSound(player, "entity.experience_orb.pickup", 1f, 1f);
 
             // Update item to Ready
             ItemStack ready = new ItemStack(Material.LIME_CONCRETE);
@@ -294,7 +293,8 @@ public class GameInstance {
         }
 
         // Restore max health if modified by team penalty
-        AttributeInstance healthAttr = player.getAttribute(Attribute.MAX_HEALTH);
+        Attribute maxHealthAttr = Compat.getMaxHealthAttribute();
+        AttributeInstance healthAttr = maxHealthAttr != null ? player.getAttribute(maxHealthAttr) : null;
         if (healthAttr != null && healthAttr.getBaseValue() < 20.0) {
             healthAttr.setBaseValue(20.0);
         }
@@ -997,16 +997,10 @@ public class GameInstance {
     }
 
     /**
-     * Set a portal-related boolean gamerule on a world (if it exists in the
-     * registry).
+     * Set a portal-related boolean gamerule on a world (if it exists in this MC version).
      */
-    @SuppressWarnings("unchecked")
     private void setPortalGameRule(World world, String snakeCaseName, boolean value) {
-        org.bukkit.NamespacedKey nsKey = org.bukkit.NamespacedKey.minecraft(snakeCaseName);
-        GameRule<?> rule = org.bukkit.Registry.GAME_RULE.get(nsKey);
-        if (rule != null && rule.getType() == Boolean.class) {
-            world.setGameRule((GameRule<Boolean>) rule, value);
-        }
+        Compat.setBooleanGameRule(world, snakeCaseName, value);
     }
 
     /**
@@ -1016,33 +1010,17 @@ public class GameInstance {
         // Apply specialized settings
         world.setPVP(config.pvpEnabled);
 
-        // Apply gamerules dynamically
+        // Apply gamerules dynamically (supports both snake_case and camelCase across MC 1.18.2 - 26.4+)
         for (Map.Entry<String, String> entry : config.gamerules.entrySet()) {
-            String ruleName = entry.getKey();
-
-            // Resolve via the game rule registry (snake_case names, with
-            // camelCase from older configs converted for compatibility)
-            org.bukkit.NamespacedKey nsKey;
-            if (ruleName.contains(":")) {
-                nsKey = org.bukkit.NamespacedKey.fromString(ruleName.toLowerCase());
-            } else {
-                String snakeCase = ruleName.replaceAll("([a-z])([A-Z]+)", "$1_$2").toLowerCase();
-                nsKey = org.bukkit.NamespacedKey.minecraft(snakeCase);
+            boolean applied;
+            try {
+                applied = Compat.setGameRule(world, entry.getKey(), entry.getValue());
+            } catch (NumberFormatException e) {
+                plugin.getLogger()
+                        .warning("Invalid integer for gamerule " + entry.getKey() + ": " + entry.getValue());
+                continue;
             }
-            GameRule<?> rule = nsKey != null ? org.bukkit.Registry.GAME_RULE.get(nsKey) : null;
-
-            if (rule != null) {
-                if (rule.getType() == Boolean.class) {
-                    world.setGameRule((GameRule<Boolean>) rule, Boolean.parseBoolean(entry.getValue()));
-                } else if (rule.getType() == Integer.class) {
-                    try {
-                        world.setGameRule((GameRule<Integer>) rule, Integer.parseInt(entry.getValue()));
-                    } catch (NumberFormatException e) {
-                        plugin.getLogger()
-                                .warning("Invalid integer for gamerule " + entry.getKey() + ": " + entry.getValue());
-                    }
-                }
-            } else {
+            if (!applied) {
                 // Fallback to Multiverse command only if installed
                 if (plugin.getWorldResetManager().isMultiverseEnabled()) {
                     plugin.getLogger().warning("Unknown GameRule '" + entry.getKey() + "', trying via Multiverse...");
@@ -1058,11 +1036,7 @@ public class GameInstance {
         if (!config.gamerules.containsKey("max_entity_cramming")
                 && !config.gamerules.containsKey("maxEntityCramming")
                 && plugin.getConfigManager().getWorldOptimizationConfig().enabled) {
-            GameRule<?> cramRule = org.bukkit.Registry.GAME_RULE
-                    .get(org.bukkit.NamespacedKey.minecraft("max_entity_cramming"));
-            if (cramRule != null && cramRule.getType() == Integer.class) {
-                world.setGameRule((GameRule<Integer>) cramRule, 16);
-            }
+            Compat.setIntGameRule(world, "max_entity_cramming", 16);
         }
     }
 
@@ -1134,7 +1108,7 @@ public class GameInstance {
     }
 
     private void finalizePlayerArrival(Player player, Location targetLoc) {
-        player.setRespawnLocation(targetLoc, true);
+        Compat.setRespawnLocation(player, targetLoc, true);
         player.setGameMode(GameMode.SURVIVAL);
         if (config.uiMode == UIMode.RICH && bossBar != null) {
             player.showBossBar(bossBar);
@@ -1142,8 +1116,11 @@ public class GameInstance {
 
         int prot = config.spawnProtection;
         if (prot > 0) {
-            player.addPotionEffect(
-                    new PotionEffect(PotionEffectType.RESISTANCE, prot * 20, 255, false, false));
+            PotionEffectType resistance = Compat.getResistanceEffect();
+            if (resistance != null) {
+                player.addPotionEffect(
+                        new PotionEffect(resistance, prot * 20, 255, false, false));
+            }
             player.addPotionEffect(
                     new PotionEffect(PotionEffectType.SLOW_FALLING, prot * 20, 0, false, false));
             player.addPotionEffect(
@@ -1308,11 +1285,14 @@ public class GameInstance {
             Bukkit.getScheduler().runTask(plugin, () -> {
                 if (loc != null) {
                     player.teleportAsync(loc);
-                    player.setRespawnLocation(loc, true);
+                    Compat.setRespawnLocation(player, loc, true);
 
                     // Temporary fall damage immunity
                     player.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 200, 0, false, false));
-                    player.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 100, 4, false, false));
+                    PotionEffectType resistance = Compat.getResistanceEffect();
+                    if (resistance != null) {
+                        player.addPotionEffect(new PotionEffect(resistance, 100, 4, false, false));
+                    }
 
                     future.complete(true);
                 } else {
@@ -1517,7 +1497,7 @@ public class GameInstance {
                     if (plugin.getSoundManager() != null) {
                         plugin.getSoundManager().playSound("countdown-tick", p);
                     } else {
-                        p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 1f, 2f);
+                        Compat.playSound(p, "block.note_block.hat", 1f, 2f);
                     }
                 }
             } else {
@@ -1578,7 +1558,7 @@ public class GameInstance {
             if (plugin.getSoundManager() != null) {
                 plugin.getSoundManager().playSound("swap", p);
             } else {
-                p.playSound(p.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 1f, 1f);
+                Compat.playSound(p, "entity.enderman.teleport", 1f, 1f);
             }
             p.addPotionEffect(
                     new PotionEffect(PotionEffectType.BLINDNESS, config.swapBlindnessDuration * 20, 0, false, false));
@@ -1641,7 +1621,7 @@ public class GameInstance {
             if (plugin.getSoundManager() != null) {
                 plugin.getSoundManager().playSound("swap", p);
             } else {
-                p.playSound(p.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 1f, 1f);
+                Compat.playSound(p, "entity.enderman.teleport", 1f, 1f);
             }
             p.addPotionEffect(
                     new PotionEffect(PotionEffectType.BLINDNESS, config.swapBlindnessDuration * 20, 0, false, false));
@@ -1726,7 +1706,7 @@ public class GameInstance {
                 plugin.getSoundManager().playSoundAll("death", gamePlayers);
             } else {
                 for (Player p : gamePlayers) {
-                    p.playSound(p.getLocation(), Sound.ENTITY_WITHER_DEATH, 0.5f, 1f);
+                    Compat.playSound(p, "entity.wither.death", 0.5f, 1f);
                 }
             }
 

@@ -4,12 +4,12 @@ import be.dualsfwshield.deathswap.ConfigManager;
 import be.dualsfwshield.deathswap.DeathSwapPlugin;
 import be.dualsfwshield.deathswap.GameInstance;
 import be.dualsfwshield.deathswap.GameState;
+import be.dualsfwshield.deathswap.util.Compat;
 import be.dualsfwshield.deathswap.util.Lang;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -143,7 +143,8 @@ public class ArenaDetailsGUI implements Listener {
         if (!(event.getWhoClicked() instanceof Player player))
             return;
         String prefix = Lang.get("gui-details-title-prefix");
-        if (!event.getView().getTitle().startsWith(prefix))
+        String title = Compat.getViewTitleLegacy(event);
+        if (!title.startsWith(prefix))
             return;
 
         event.setCancelled(true);
@@ -152,7 +153,7 @@ public class ArenaDetailsGUI implements Listener {
                 || clicked.getType() == Material.GRAY_STAINED_GLASS_PANE)
             return;
 
-        String arenaId = event.getView().getTitle().substring(prefix.length());
+        String arenaId = title.substring(prefix.length());
 
         // We might valid config even if game instance is null
         // actions requiring game instance must check for it
@@ -232,7 +233,7 @@ public class ArenaDetailsGUI implements Listener {
                                 plugin.getWorldResetManager().destroyEphemeralWorld(arenaId,
                                         plugin.getWorldResetManager().getDefaultWorld());
                                 Lang.send(player, "gui-details-regen-success", "%world%", gameWorld);
-                                player.playSound(player.getLocation(), Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 1.0f);
+                                Compat.playSound(player, "entity.generic.explode", 1.0f, 1.0f);
                             } else {
                                 plugin.getWorldResetManager().resetDedicatedWorldAsync(
                                         gameWorld,
@@ -244,7 +245,7 @@ public class ArenaDetailsGUI implements Listener {
                                                 plugin.getLogger().severe("Manual reset failed for " + gameWorld + ": " + ex.getMessage());
                                             } else if (player.isOnline()) {
                                                 Lang.send(player, "gui-details-regen-success", "%world%", gameWorld);
-                                                player.playSound(player.getLocation(), Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 1.0f);
+                                                Compat.playSound(player, "entity.generic.explode", 1.0f, 1.0f);
                                             }
                                         }));
                             }

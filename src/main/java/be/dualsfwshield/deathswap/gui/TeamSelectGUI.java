@@ -4,6 +4,7 @@ import be.dualsfwshield.deathswap.ConfigManager;
 import be.dualsfwshield.deathswap.DeathSwapPlugin;
 import be.dualsfwshield.deathswap.GameInstance;
 import be.dualsfwshield.deathswap.TeamManager;
+import be.dualsfwshield.deathswap.util.Compat;
 import be.dualsfwshield.deathswap.util.Lang;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -95,7 +96,10 @@ public class TeamSelectGUI implements Listener {
 
             // Enchant if player is in this team (glowing effect)
             if (isInThisTeam) {
-                meta.addEnchant(Enchantment.UNBREAKING, 1, true);
+                Enchantment glow = Compat.getUnbreakingEnchantment();
+                if (glow != null) {
+                    meta.addEnchant(glow, 1, true);
+                }
                 meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
             }
 
@@ -126,10 +130,10 @@ public class TeamSelectGUI implements Listener {
     @EventHandler
     public void onClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) return;
-        if (event.getView().title() == null) return;
+        Component viewTitle = Compat.getViewTitle(event);
 
         Component expectedTitle = Lang.getComponent("gui-team-select-title");
-        if (!expectedTitle.equals(event.getView().title())) return;
+        if (!expectedTitle.equals(viewTitle)) return;
 
         event.setCancelled(true);
 

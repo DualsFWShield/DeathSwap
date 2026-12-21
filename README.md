@@ -2,15 +2,15 @@
 
 > **[English Version](README_EN.md)**
 >
-> **Un plugin Minecraft professionnel** pour **Paper 26.4.1** (et forks compatibles : Purpur, etc.) avec 3 modes de jeu, multi-arènes, dashboard admin et personnalisation complète.
+> **Un plugin Minecraft professionnel** pour **Paper 1.18.2 – 26.4.1+** (et forks compatibles : Purpur, etc.) avec 3 modes de jeu, multi-arènes, dashboard admin et personnalisation complète.
 >
 > **Note :** Le plugin supporte le **Français** et l'**Anglais** (configurable).
 >
 > ⚠️ **Non compatible Spigot/Bukkit** — Le plugin utilise l'API Adventure native de Paper.
-> ⚠️ **Important :** Ce plugin a été conçu et testé pour **Minecraft 26.4.1** (gamerules en snake_case requises).
+> ♻️ **Rétrocompatible Paper 1.18.2 → 26.4.1+** (Java 17/21/25) via `util/Compat.java` — traduction automatique des gamerules (`snake_case` ↔ `camelCase`), attributs, effets, enchantements, sons, `InventoryView` et disposition des dimensions (`ds_slot_*` vs `dimensions/deathswap/`).
 
-[![Java 25](https://img.shields.io/badge/Java-25-orange)](https://adoptium.net)
-[![Paper 26.4.1](https://img.shields.io/badge/Paper-26.4.1-blue)](https://papermc.io)
+[![Java 17+](https://img.shields.io/badge/Java-17%2B-orange)](https://adoptium.net)
+[![Paper 1.18.2 - 26.4.1+](https://img.shields.io/badge/Paper-1.18.2--26.4.1%2B-blue)](https://papermc.io)
 [![License](https://img.shields.io/badge/license-Custom-yellow)](LICENSE.md)
 
 ---
@@ -51,7 +51,7 @@
 ### 🔧 Personnalisation Profonde
 
 - **UI Mode** : RICH (BossBar + ActionBar) ou CLEAN (chat uniquement)
-- **Gamerules** : Configurable en jeu via GUI ou commandes (format `snake_case` Minecraft 26.4.1+).
+- **Gamerules** : Configurable en jeu via GUI ou commandes (`snake_case` et `camelCase` automatiquement traduits selon la version MC).
 - **Sons** : Chaque événement sonore est configurable (notation pointée Paper, fallback sur les anciens noms enum)
 - **Seeds** : Système de vote par boutons cliquables dans le chat avec seeds prédéfinies et isolation par arène via `custom-arena-seed-only`.
 - **Modes Shuffle Avancés** : GUI en jeu pour (dés)activer les blocs/causes, sous-modes "Course d'Item", "Death Run", "Cibles uniques", etc. Auto-découverte des nouveaux Blocs/Causes au lancement.
@@ -79,8 +79,8 @@
 
 | Composant       | Version | Requis                                                                |
 | --------------- | ------- | --------------------------------------------------------------------- |
-| Java            | 25+     | ✅                                                                    |
-| Paper (ou fork) | 26.4.1 | ✅ Paper, Purpur, etc. — **pas** Spigot/Bukkit                       |
+| Java            | 17+     | ✅ (Java 17 / 21 / 25)                                                |
+| Paper (ou fork) | 1.18.2 – 26.4.1+ | ✅ Paper, Purpur, etc. — **pas** Spigot/Bukkit               |
 | Multiverse-Core | 4.x/5.x | ⬜ Optionnel (gestion des mondes/TP native Paper intégrée)            |
 | CyberWorldReset | —       | ✅ Intégré directement dans le plugin (aucun plugin externe requis)   |
 
@@ -99,7 +99,7 @@ cp target/DeathSwap-3.0.0.jar /chemin/serveur/plugins/
 
 ### Configuration rapide
 
-1. Place `DeathSwap-3.0.0.jar` dans `plugins/` et redémarre ton serveur **Paper 26.4.1**
+1. Place `DeathSwap-3.0.0.jar` dans `plugins/` et redémarre ton serveur **Paper 1.18.2 – 26.4.1+**
 2. `config.yml` et `arenas/default.yml` (migrée automatiquement depuis `config.yml`) sont générés en **mode solo-monde** (`world` uniquement — aucun Multiverse ni CyberWorldReset requis)
 3. Les joueurs peuvent lancer `/ds join` immédiatement : un monde de partie éphémère optimisé est créé à la volée et supprimé en fin de partie
 4. *(Optionnel)* Personnalise les arènes via `/ds admin`, `/ds settings` ou `plugins/DeathSwap/arenas/<id>.yml` (ou passe `single-world-mode: false` pour des mondes dédiés persistants)
@@ -667,6 +667,7 @@ src/main/java/be/dualsfwshield/deathswap/
 ├── sounds/
 │   └── SoundManager.java
 └── util/
+    ├── Compat.java            # Rétrocompatibilité Paper 1.18.2 → 26.4.1+
     └── Lang.java              # Gestion i18n (FR/EN)
 ```
 

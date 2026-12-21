@@ -1,5 +1,6 @@
 package be.dualsfwshield.deathswap;
 
+import be.dualsfwshield.deathswap.util.Compat;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -246,7 +247,8 @@ public class TeamManager {
             // Store original max health if not yet tracked
             originalMaxHealth.putIfAbsent(p.getUniqueId(), 20.0);
 
-            AttributeInstance attr = p.getAttribute(Attribute.MAX_HEALTH);
+            Attribute maxHealth = Compat.getMaxHealthAttribute();
+            AttributeInstance attr = maxHealth != null ? p.getAttribute(maxHealth) : null;
             if (attr != null) {
                 double currentMax = attr.getBaseValue();
                 double newMax = Math.max(2.0, currentMax / 2.0); // Min 1 heart
@@ -374,7 +376,8 @@ public class TeamManager {
         for (Map.Entry<UUID, Double> entry : originalMaxHealth.entrySet()) {
             Player p = org.bukkit.Bukkit.getPlayer(entry.getKey());
             if (p != null && p.isOnline()) {
-                AttributeInstance attr = p.getAttribute(Attribute.MAX_HEALTH);
+                Attribute maxHealth = Compat.getMaxHealthAttribute();
+            AttributeInstance attr = maxHealth != null ? p.getAttribute(maxHealth) : null;
                 if (attr != null) {
                     attr.setBaseValue(entry.getValue());
                 }

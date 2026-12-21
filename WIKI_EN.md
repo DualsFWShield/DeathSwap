@@ -2,7 +2,7 @@
 
 > **[Wiki Français](WIKI.md)**
 >
-> Complete technical documentation for the DeathSwap plugin for **Paper 26.4.1** (and compatible forks: Purpur, etc.). Built for 26.4.1.
+> Complete technical documentation for the DeathSwap plugin for **Paper 1.18.2 – 26.4.1+** (and compatible forks: Purpur, etc.). Compiled for **Java 17+** (`api-version: '1.18'`).
 >
 > ⚠️ **Not compatible with Spigot/Bukkit** — The plugin uses Paper's native Adventure API.
 
@@ -300,7 +300,7 @@ game:
 # teleport-command: ""
 # world-reset-commands: ["builtin"]
 
-gamerules:                    # snake_case format (Minecraft 26.4.1+)
+gamerules:                    # snake_case or camelCase (auto-translated per MC version)
   keep_inventory: "false"
   natural_health_regeneration: "false"
   mob_griefing: "true"
@@ -371,7 +371,7 @@ Modifiable via:
 
 ## 🎮 Gamerules
 
-Minecraft gamerules are configurable **per arena**, in **snake_case** format (standard Minecraft 26.4.1+).
+Minecraft gamerules are configurable **per arena** — both **snake_case** (1.21.11+/26.x) and **camelCase** (1.18.2–1.21.10) names are automatically translated by `util/Compat.java`.
 
 ### Default Gamerules
 
@@ -400,7 +400,7 @@ Minecraft gamerules are configurable **per arena**, in **snake_case** format (st
 2. **Set Command**: `/ds admin gamerule <arena> set <rule> <value>`
 3. **Remove Command**: `/ds admin gamerule <arena> remove <rule>`
 
-> **Important:** Keys use **snake_case** format (e.g., `keep_inventory`, not `keepInventory`).
+> **Info:** Both `snake_case` (e.g., `keep_inventory`) and `camelCase` (e.g., `keepInventory`) keys are automatically recognized and translated for your server version.
 
 ---
 
@@ -788,8 +788,8 @@ world-optimization:
 
 ### Plugin does not start
 
-- Check that Java 25+ is installed (`java -version`)
-- Check that **Paper 26.4.1** (or a fork like Purpur) is used — Spigot/Bukkit are **not** supported
+- Check that Java 17+ is installed (`java -version`)
+- Check that **Paper 1.18.2 – 26.4.1+** (or a fork like Purpur) is used — Spigot/Bukkit are **not** supported
 - Check console logs for errors
 
 ### Worlds do not load
@@ -829,7 +829,7 @@ world-optimization:
 
 ### Gamerules not applying
 
-- Check that keys use **snake_case** format (`keep_inventory`, not `keepInventory`)
+- Both `snake_case` and `camelCase` keys are translated automatically; make sure the gamerule exists in your Minecraft version
 - Gamerules are only applied at game start
 
 ---
@@ -1196,7 +1196,7 @@ int activeWorlds = plugin.getWorldResetManager().getActiveEphemeralWorldCount();
 - 🌍 Single-world mode by default (`world` only at rest, ephemeral `deathswap:ds_slot_<N>` match dimensions created on launch and deleted on end)
 - ♾️ Unlimited on-the-fly dynamic arena instances (`dynamic-instances`) backed by reusable global slots
 - 🧠 Invisible RAM & CPU world optimizations (`world-optimization`): WorldBorder, view/simulation distance, mob caps (no cave bats), auto-injected `paper-world.yml`, periodic idle chunk sweeper
-- 🚀 Native Paper 26.4.1 / Java 25 async teleportation and spawn-chunk preloading (`load-time: 5`)
+- 🚀 Full **Paper 1.18.2 – 26.4.1+** / Java 17+ backward compatibility via `util/Compat.java` (native async teleportation and spawn-chunk preloading, `load-time: 5`)
 - 🛠️ New admin properties (`singleworld`, `worldborder`, `swapblindnessduration`, `forcestart`, `preventcancel`) and `game-start-commands`
 
 ### v1.0.0

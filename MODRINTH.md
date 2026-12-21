@@ -1,8 +1,8 @@
 # 🎮 DeathSwap
 
-**A professional DeathSwap minigame plugin** for Paper 26.4.1 with 3 game modes, multi-arenas, admin dashboard, and full customization.
+**A professional DeathSwap minigame plugin** for Paper 1.18.2 – 26.4.1+ with 3 game modes, multi-arenas, admin dashboard, and full customization.
 
-> ⚠️ **Paper 26.4.1 required** (or compatible forks like Purpur). Not compatible with Spigot/Bukkit.
+> ⚠️ **Paper 1.18.2 – 26.4.1+ required** (or compatible forks like Purpur). Not compatible with Spigot/Bukkit.
 
 ---
 
@@ -66,8 +66,8 @@
 
 | Component | Version | Status |
 |-----------|---------|--------|
-| Java | 25+ | ✅ Required |
-| Paper (or fork) | 26.4.1 | ✅ Required |
+| Java | 17+ | ✅ Required (17 / 21 / 25) |
+| Paper (or fork) | 1.18.2 – 26.4.1+ | ✅ Required |
 | Multiverse-Core | 4.x/5.x | ⬜ Optional (native Paper worlds/TP built in) |
 | CyberWorldReset | — | ✅ Built in (no external plugin needed) |
 

@@ -2,6 +2,7 @@ package be.dualsfwshield.deathswap.gui;
 
 import be.dualsfwshield.deathswap.DeathSwapPlugin;
 import be.dualsfwshield.deathswap.GameInstance;
+import be.dualsfwshield.deathswap.util.Compat;
 import be.dualsfwshield.deathswap.util.Lang;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -72,7 +73,8 @@ public class PlayerListGUI implements Listener {
         if (!(event.getWhoClicked() instanceof Player admin))
             return;
         String prefix = Lang.get("gui-player-list-title");
-        if (!event.getView().getTitle().startsWith(prefix))
+        String title = Compat.getViewTitleLegacy(event);
+        if (!title.startsWith(prefix))
             return;
 
         event.setCancelled(true);
@@ -80,7 +82,7 @@ public class PlayerListGUI implements Listener {
         if (clicked == null || clicked.getType() == Material.AIR)
             return;
 
-        String arenaId = event.getView().getTitle().substring(prefix.length());
+        String arenaId = title.substring(prefix.length());
 
         if (clicked.getType() == Material.ARROW && event.getSlot() == SLOT_BACK) {
             plugin.getArenaDetailsGUI().open(admin, arenaId);

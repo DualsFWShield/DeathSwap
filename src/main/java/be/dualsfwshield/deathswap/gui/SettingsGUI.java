@@ -6,6 +6,7 @@ import be.dualsfwshield.deathswap.GameInstance;
 import be.dualsfwshield.deathswap.GameState;
 import be.dualsfwshield.deathswap.GameType;
 import be.dualsfwshield.deathswap.UIMode;
+import be.dualsfwshield.deathswap.util.Compat;
 import be.dualsfwshield.deathswap.util.Lang;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -168,7 +169,7 @@ public class SettingsGUI implements Listener {
             limitStr = "∞";
         }
 
-        inv.setItem(SLOT_MAX_GAME, createItem(Material.RECOVERY_COMPASS, Lang.get("gui-settings-endcondition-name"),
+        inv.setItem(SLOT_MAX_GAME, createItem(Compat.material("RECOVERY_COMPASS", Material.CLOCK), Lang.get("gui-settings-endcondition-name"),
                 Lang.get("gui-settings-endcondition-current", "%mode%", endModeStr),
                 config.gameEndMode != ConfigManager.GameEndMode.UNLIMITED
                         ? Lang.get("gui-settings-endcondition-limit", "%limit%", limitStr)
@@ -350,16 +351,15 @@ public class SettingsGUI implements Listener {
     public void onClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player))
             return;
-        if (event.getView().title() == null)
-            return;
+        Component viewTitle = Compat.getViewTitle(event);
         Component expectedTitle = Lang.getComponent("gui-settings-title");
-        if (!expectedTitle.equals(event.getView().title()))
+        if (!expectedTitle.equals(viewTitle))
             return;
 
         event.setCancelled(true);
 
         // Find the arena this player is configuring
-        String arenaId = getArenaIdFromInventory(event.getView().getTopInventory());
+        String arenaId = getArenaIdFromInventory(Compat.getTopInventory(event));
         if (arenaId == null)
             return;
         ConfigManager.ArenaConfig config = plugin.getConfigManager().getArenaConfig(arenaId);

@@ -4,6 +4,7 @@ import be.dualsfwshield.deathswap.ConfigManager;
 import be.dualsfwshield.deathswap.DeathSwapPlugin;
 import be.dualsfwshield.deathswap.GameInstance;
 import be.dualsfwshield.deathswap.GameState;
+import be.dualsfwshield.deathswap.util.Compat;
 import be.dualsfwshield.deathswap.util.Lang;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -11,7 +12,6 @@ import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -165,7 +165,7 @@ public class ArenaListGUI implements Listener {
             return;
 
         Component expectedTitle = Lang.getComponent("gui-list-title");
-        if (!expectedTitle.equals(event.getView().title()))
+        if (!expectedTitle.equals(Compat.getViewTitle(event)))
             return;
 
         event.setCancelled(true);
@@ -195,7 +195,7 @@ public class ArenaListGUI implements Listener {
 
             plugin.getConfigManager().createArena(name);
             plugin.getArenaManager().reload();
-            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1f, 2f);
+            Compat.playSound(player, "block.note_block.pling", 1f, 2f);
             Lang.send(player, "gui-list-create-success", "%arena%", name);
             plugin.getSettingsGUI().open(player, name);
             return;

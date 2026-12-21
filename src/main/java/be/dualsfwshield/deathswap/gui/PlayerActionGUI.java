@@ -2,6 +2,7 @@ package be.dualsfwshield.deathswap.gui;
 
 import be.dualsfwshield.deathswap.DeathSwapPlugin;
 import be.dualsfwshield.deathswap.GameInstance;
+import be.dualsfwshield.deathswap.util.Compat;
 import be.dualsfwshield.deathswap.util.Lang;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -96,7 +97,8 @@ public class PlayerActionGUI implements Listener {
         if (!(event.getWhoClicked() instanceof Player admin))
             return;
         String prefix = Lang.get("gui-player-action-title");
-        if (!event.getView().getTitle().startsWith(prefix))
+        String title = Compat.getViewTitleLegacy(event);
+        if (!title.startsWith(prefix))
             return;
 
         event.setCancelled(true);
@@ -116,7 +118,7 @@ public class PlayerActionGUI implements Listener {
         String arenaId = hiddenName.replace("ID:", "").trim();
 
         // Target Name from Title
-        String targetName = event.getView().getTitle().substring(prefix.length());
+        String targetName = title.substring(prefix.length());
         Player target = Bukkit.getPlayer(targetName);
 
         if (clicked.getType() == Material.ENDER_PEARL) {

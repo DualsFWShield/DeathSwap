@@ -1,13 +1,13 @@
 package be.dualsfwshield.deathswap.gui;
 
 import be.dualsfwshield.deathswap.DeathSwapPlugin;
+import be.dualsfwshield.deathswap.util.Compat;
 import be.dualsfwshield.deathswap.util.Lang;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -112,7 +112,7 @@ public class ConfirmationGUI implements Listener {
         if (!(event.getWhoClicked() instanceof Player player))
             return;
         Component expectedTitle = Lang.getComponent("gui-confirmation-title");
-        if (!expectedTitle.equals(event.getView().title()))
+        if (!expectedTitle.equals(Compat.getViewTitle(event)))
             return;
 
         event.setCancelled(true);
@@ -129,12 +129,12 @@ public class ConfirmationGUI implements Listener {
         if (clicked.getType() == Material.RED_WOOL) {
             // CONFIRMED
             player.closeInventory();
-            player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_USE, 1.0f, 0.5f);
+            Compat.playSound(player, "block.anvil.use", 1.0f, 0.5f);
             action.onConfirm.run();
         } else if (clicked.getType() == Material.GREEN_WOOL) {
             // CANCELLED
             player.closeInventory();
-            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1.0f, 1.0f);
+            Compat.playSound(player, "block.note_block.bass", 1.0f, 1.0f);
             action.onCancel.run();
         }
         // Clicking the warning icon (TNT) does nothing — it's informational

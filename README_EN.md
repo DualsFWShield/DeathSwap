@@ -2,15 +2,15 @@
 
 > **[Version Française](README.md)**
 >
-> **A professional Minecraft plugin** for **Paper 26.4.1** (and compatible forks: Purpur, etc.) with 3 game modes, multi-arenas, admin dashboard and full customization.
+> **A professional Minecraft plugin** for **Paper 1.18.2 – 26.4.1+** (and compatible forks: Purpur, etc.) with 3 game modes, multi-arenas, admin dashboard and full customization.
 >
 > **Note:** The plugin supports **French** and **English** (configurable).
 >
 > ⚠️ **Not compatible with Spigot/Bukkit** — The plugin uses Paper's native Adventure API.
-> ⚠️ **Important:** This plugin was designed and tested for **Minecraft 26.4.1** (snake_case gamerules required).
+> ♻️ **Backward-compatible with Paper 1.18.2 → 26.4.1+** (Java 17/21/25) via `util/Compat.java` — automatic translation of gamerules (`snake_case` ↔ `camelCase`), attributes, effects, enchantments, sounds, `InventoryView`, and dimension layout (`ds_slot_*` vs `dimensions/deathswap/`).
 
-[![Java 25](https://img.shields.io/badge/Java-25-orange)](https://adoptium.net)
-[![Paper 26.4.1](https://img.shields.io/badge/Paper-26.4.1-blue)](https://papermc.io)
+[![Java 17+](https://img.shields.io/badge/Java-17%2B-orange)](https://adoptium.net)
+[![Paper 1.18.2 - 26.4.1+](https://img.shields.io/badge/Paper-1.18.2--26.4.1%2B-blue)](https://papermc.io)
 [![License](https://img.shields.io/badge/license-Custom-yellow)](LICENSE.md)
 
 ---
@@ -51,7 +51,7 @@
 ### 🔧 Deep Customization
 
 - **UI Mode**: RICH (BossBar + ActionBar) or CLEAN (chat only)
-- **Gamerules**: Configurable in-game via GUI or commands (`snake_case` Minecraft 26.4.1+ format)
+- **Gamerules**: Configurable in-game via GUI or commands (`snake_case` and `camelCase` automatically translated per MC version)
 - **Sounds**: Every sound event is configurable (Paper dot-notation, automatic fallback for legacy enum names)
 - **Seeds**: Voting system via clickable chat buttons with predefined seeds and exclusive arena isolation via `custom-arena-seed-only`
 - **Advanced Shuffle Modes**: In-game GUI to toggle blocks/causes, sub-modes "Item Race", "Death Run", "Unique Targets", etc. Auto-discovery of new Blocks/Causes on launch.
@@ -79,8 +79,8 @@
 
 | Component       | Version | Required                                                            |
 | --------------- | ------- | ------------------------------------------------------------------- |
-| Java            | 25+     | ✅                                                                  |
-| Paper (or fork) | 26.4.1 | ✅ Paper, Purpur, etc. — **not** Spigot/Bukkit                     |
+| Java            | 17+     | ✅ (Java 17 / 21 / 25)                                              |
+| Paper (or fork) | 1.18.2 – 26.4.1+ | ✅ Paper, Purpur, etc. — **not** Spigot/Bukkit             |
 | Multiverse-Core | 4.x/5.x | ⬜ Optional (native Paper world management & async TP built in)     |
 | CyberWorldReset | —       | ✅ Integrated directly into the plugin (no external plugin needed)  |
 
@@ -99,7 +99,7 @@ cp target/DeathSwap-3.0.0.jar /path/to/server/plugins/
 
 ### Quick Setup
 
-1. Drop `DeathSwap-3.0.0.jar` into `plugins/` and restart your **Paper 26.4.1** server
+1. Drop `DeathSwap-3.0.0.jar` into `plugins/` and restart your **Paper 1.18.2 – 26.4.1+** server
 2. `config.yml` and `arenas/default.yml` (auto-migrated from `config.yml`) are generated in **single-world mode** (`world` only — no Multiverse or CyberWorldReset required)
 3. Players can run `/ds join` immediately: an optimized ephemeral match world is created on the fly and deleted at match end
 4. *(Optional)* Customize arenas via `/ds admin`, `/ds settings`, or `plugins/DeathSwap/arenas/<id>.yml` (or set `single-world-mode: false` for dedicated persistent multi-world setups)
@@ -666,6 +666,7 @@ src/main/java/be/dualsfwshield/deathswap/
 ├── sounds/
 │   └── SoundManager.java
 └── util/
+    ├── Compat.java            # Paper 1.18.2 → 26.4.1+ compatibility bridge
     └── Lang.java              # i18n management (FR/EN)
 ```
 

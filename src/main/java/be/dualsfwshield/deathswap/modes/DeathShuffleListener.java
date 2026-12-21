@@ -4,7 +4,9 @@ import be.dualsfwshield.deathswap.DeathSwapPlugin;
 import be.dualsfwshield.deathswap.GameInstance;
 import be.dualsfwshield.deathswap.GameState;
 import be.dualsfwshield.deathswap.GameType;
+import be.dualsfwshield.deathswap.util.Compat;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -72,8 +74,9 @@ public class DeathShuffleListener implements Listener {
             dsi.consumePendingRespawn(player.getUniqueId());
 
             // Respawn in the game world at their last location
-            if (player.getRespawnLocation() != null) {
-                event.setRespawnLocation(player.getRespawnLocation());
+            Location respawnLoc = Compat.getRespawnLocation(player);
+            if (respawnLoc != null) {
+                event.setRespawnLocation(respawnLoc);
             } else {
                 org.bukkit.World gameWorld = game.getActiveGameWorld();
                 if (gameWorld == null) {

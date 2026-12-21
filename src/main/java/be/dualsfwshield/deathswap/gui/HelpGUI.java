@@ -1,6 +1,7 @@
 package be.dualsfwshield.deathswap.gui;
 
 import be.dualsfwshield.deathswap.DeathSwapPlugin;
+import be.dualsfwshield.deathswap.util.Compat;
 import be.dualsfwshield.deathswap.util.Lang;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
@@ -169,7 +170,7 @@ public class HelpGUI implements Listener {
         @EventHandler
         public void onInventoryClick(InventoryClickEvent event) {
                 Component expectedTitle = Lang.getComponent("gui-help-title");
-                if (!expectedTitle.equals(event.getView().title()))
+                if (!expectedTitle.equals(Compat.getViewTitle(event)))
                         return;
 
                 event.setCancelled(true);

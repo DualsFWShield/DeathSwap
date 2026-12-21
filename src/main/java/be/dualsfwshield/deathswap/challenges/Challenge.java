@@ -1,5 +1,6 @@
 package be.dualsfwshield.deathswap.challenges;
 
+import be.dualsfwshield.deathswap.util.Compat;
 import org.bukkit.Material;
 import org.bukkit.entity.EntityType;
 import org.bukkit.potion.PotionEffectType;
@@ -73,10 +74,6 @@ public class Challenge {
      * Get the reward PotionEffectType or null.
      */
     public PotionEffectType getRewardPotionEffect() {
-        try {
-            return PotionEffectType.getByName(rewardEffect.toUpperCase());
-        } catch (Exception e) {
-            return null;
-        }
+        return Compat.resolvePotionEffect(rewardEffect);
     }
 }

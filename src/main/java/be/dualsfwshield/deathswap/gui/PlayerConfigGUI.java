@@ -4,6 +4,7 @@ import be.dualsfwshield.deathswap.ConfigManager;
 import be.dualsfwshield.deathswap.DeathSwapPlugin;
 import be.dualsfwshield.deathswap.GameInstance;
 import be.dualsfwshield.deathswap.GameState;
+import be.dualsfwshield.deathswap.util.Compat;
 import be.dualsfwshield.deathswap.util.Lang;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -161,15 +162,14 @@ public class PlayerConfigGUI implements Listener {
     @EventHandler
     public void onClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) return;
-        if (event.getView().title() == null) return;
-
+        Component viewTitle = Compat.getViewTitle(event);
         Component expectedTitle = Lang.getComponent("gui-playerconfig-title");
-        if (!expectedTitle.equals(event.getView().title())) return;
+        if (!expectedTitle.equals(viewTitle)) return;
 
         event.setCancelled(true);
 
         // Find arena from inventory
-        String arenaId = GuiUtils.getArenaIdFromInventory(event.getView().getTopInventory(), 25);
+        String arenaId = GuiUtils.getArenaIdFromInventory(Compat.getTopInventory(event), 25);
         if (arenaId == null) return;
         GameInstance game = plugin.getArenaManager().getArena(arenaId);
         ConfigManager.ArenaConfig config = (game != null)
