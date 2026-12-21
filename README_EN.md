@@ -25,48 +25,51 @@
 | **DeathShuffle** | Die the right way to survive! (Causes editable in-game via GUI, includes "Death Run" & "Unique Causes" sub-modes) |
 | **BlockShuffle** | Find and stand or craft the correct block! (Blocks editable in-game via GUI, includes "Item Race" & "Unique Targets" sub-modes) |
 
-### 🤝 Team System (New!)
+### 🤝 Team System
 
 - **Full Cooperation:** Play all modes as a team!
-- **Team Selection:** Players join a color using the Compass in the lobby. Auto-balancing is active if no team is selected.
-- **Coop DeathSwap:** Teams swap together! Inventory is shared. If a teammate dies, surviving allies lose max health and a percentage of the shared loot evaporates.
+- **Team Selection:** When `game.teams-enabled: true` (also toggleable via the lobby Hopper `PlayerConfigGUI`), players receive a **Compass** opening `TeamSelectGUI` to join a color. Auto-balancing is active if no team is selected.
+- **Coop DeathSwap:** Teams swap together! Main inventories are merged and redistributed evenly after each swap (armor and offhand excluded). If a teammate dies, surviving allies permanently lose half their max health (min. 1 heart) and a fraction of shared loot evaporates.
 - **Block & Death Shuffle:** Shared scoring and cooperative progression within the team.
 
-### 🏟️ Multi-Arenas
+### 🏟️ Multi-Arenas & Ephemeral Worlds
 
 - Each arena is **independent** (world, players, config, timers)
-- Multiple simultaneous games possible
+- **Single-world mode (default):** zero external plugins required — only the server's default world (`world`) stays loaded at rest; an ephemeral dimension (`deathswap:ds_slot_<N>`) is created on match start and deleted when it ends
+- **Unlimited on-the-fly dynamic instances** (`dynamic-instances.enabled: true`): joining a busy or full arena automatically spawns or reuses a dynamic clone (`<template>_2`, etc.) with its own ephemeral world, auto-cleaned when empty or finished
+- **Invisible RAM & CPU optimizations** (`world-optimization`): configurable WorldBorder, per-world view/simulation distance, lowered mob caps (no cave bats), auto-injected `paper-world.yml`, and periodic idle chunk sweeper
 - Per-arena configuration via individual files in `plugins/DeathSwap/arenas/`
 
 ### 🎛️ Admin Dashboard (`/ds admin`)
 
 - Overview of all arenas (`ArenaListGUI`)
-- Full in-game configuration (`SettingsGUI`): Worlds, Gamerules, Timers, etc.
-- Force start/stop games
-- World regeneration (Multiverse or Custom)
+- Full in-game configuration (`SettingsGUI`): Worlds, Gamerules, Timers, Launch Mode, etc.
+- Force start/stop games and force swap
+- World regeneration (built-in engine inspired by CyberWorldReset, or Multiverse/custom commands)
 - Player management (kick, ban, teleport, inventory)
 
 ### 🔧 Deep Customization
 
 - **UI Mode**: RICH (BossBar + ActionBar) or CLEAN (chat only)
-- **Gamerules**: Configurable in-game via GUI or commands (dynamic and centered)
-- **Sounds**: Every sound event is configurable
-- **Seeds**: Voting system with predefined seeds and exclusive arena configuration with custom-arena-seed-only
-- **Advanced Shuffle Modes**: In-game GUI to toggle blocks/causes, sub-modes "Item Race", "Unique Targets", etc. Auto-discovery of new Blocks/Causes on launch.
-- **Anti-Solo Protection**: Software prevention stopping one player from getting stuck alone forever. Aborts or forces win.
-- **Optional Worlds & Dimensions**: Full native support for the **Nether** and **End** regions with dedicated MultiVerse configurations. Access dimension settings right from the `PlayerConfigGUI`.
-- **Lightning Fast Start**: Option to bypass delays and start the game immediately.
-- **World-Ready Polling**: Resilient checking mechanism to ensure all dimensions (Overworld, Nether, End) are securely loaded by Multiverse/CWR prior to teleportation.
+- **Gamerules**: Configurable in-game via GUI or commands (`snake_case` Minecraft 26.4.1+ format)
+- **Sounds**: Every sound event is configurable (Paper dot-notation, automatic fallback for legacy enum names)
+- **Seeds**: Voting system via clickable chat buttons with predefined seeds and exclusive arena isolation via `custom-arena-seed-only`
+- **Advanced Shuffle Modes**: In-game GUI to toggle blocks/causes, sub-modes "Item Race", "Death Run", "Unique Targets", etc. Auto-discovery of new Blocks/Causes on launch.
+- **Anti-Solo Protection**: Software prevention stopping one player from getting stuck alone forever. Aborts countdown or forces win (`debug-mode` bypasses this for solo testing).
+- **Optional Worlds & Dimensions**: Native Paper support for the **Nether** and **End** (ephemeral dimensions in single-world mode, or dedicated worlds in multi-world mode — Multiverse optional). Access dimension settings right from `PlayerConfigGUI`.
+- **Lightning Start**: Option `game.lightning-start` to reduce wait delays to a minimum.
+- **Built-in Reset Engine & Async Preloading**: CyberWorldReset-inspired engine built directly into `WorldResetManager` — atomic move to `.world_trash` with async background deletion, `autoSave=false`, and async spawn-chunk preloading overlapped with the countdown (`load-time: 5`).
+- **Game-Start Commands (`game-start-commands`)**: Console commands executed on game start after teleportation (starter kits, placeholders `%player%`, `%arena%`, `%world%`, etc.).
 - **API Custom Modes**: Integration of `DeathSwapAPI.registerMode()` allowing third-party developers to add their own game modes via an addon plugin.
 - **Challenges**: Craft, mine, kill with rewards (DeathSwap)
-- **Configurable Commands**: Teleportation and World Reset fully configurable (Vanilla/other plugins support)
+- **Configurable Commands**: Teleportation and World Reset fully configurable (native Paper async TP / built-in engine by default, Vanilla/other plugins support)
 - **Localization**: Messages in French and English
 
 ### 📊 Statistics
 
-- Kills, deaths, wins, play time, games played
+- Kills, deaths, wins, survival time, games played
 - Leaderboards by category (`/ds top`)
-- Auto-save in YAML
+- Auto-save in a single YAML file (`plugins/DeathSwap/stats.yml`)
 
 ---
 
@@ -96,11 +99,10 @@ cp target/DeathSwap-3.0.0.jar /path/to/server/plugins/
 
 ### Quick Setup
 
-1. Create a lobby world via Multiverse: `mv create DS_WaitingLobby normal`
-2. Create a game world: `mv create DeathSwap_Game normal`
-3. Copy `plugins/DeathSwap/arenas/example.yml` → `plugins/DeathSwap/arenas/default.yml`
-4. Edit `default.yml` with your worlds
-5. `/ds reload` to apply
+1. Drop `DeathSwap-3.0.0.jar` into `plugins/` and restart your **Paper 26.4.1** server
+2. `config.yml` and `arenas/default.yml` (auto-migrated from `config.yml`) are generated in **single-world mode** (`world` only — no Multiverse or CyberWorldReset required)
+3. Players can run `/ds join` immediately: an optimized ephemeral match world is created on the fly and deleted at match end
+4. *(Optional)* Customize arenas via `/ds admin`, `/ds settings`, or `plugins/DeathSwap/arenas/<id>.yml` (or set `single-world-mode: false` for dedicated persistent multi-world setups)
 
 ---
 
@@ -110,16 +112,15 @@ cp target/DeathSwap-3.0.0.jar /path/to/server/plugins/
 
 | Command                       | Description                               | Permission         |
 | ----------------------------- | ----------------------------------------- | ------------------ |
-| `/ds join [arena]`          | Join an arena (default: `default`)       | `deathswap.play` |
+| `/ds join [arena]`          | Join an arena (default: `default`; auto-spawns dynamic clone if busy and `dynamic-instances.enabled: true`) | `deathswap.play` |
 | `/ds leave`                  | Leave the current game                    | `deathswap.play` |
 | `/ds stats [player]`         | View statistics                           | `deathswap.play` |
 | `/ds top [category]`         | Leaderboard (wins/kills/deaths/time/games)| `deathswap.play` |
 | `/ds vote <arena> <choice>`  | Vote for a seed                           | `deathswap.play` |
 | `/ds help`                   | Display main commands in chat             | `deathswap.play` |
 | `/ds help gui`               | Open the visual help menu                 | `deathswap.play` |
-| `/ds list`                   | List arenas and their status              | `deathswap.play` |
+| `/ds list`                   | List arenas, status, and active ephemeral worlds | `deathswap.play` |
 | `/ds tp <player>`            | TP to a player (spectator only)           | `deathswap.play` |
-| `/ds language <lang>`        | Change plugin language                    | `deathswap.play` |
 
 ### Admin
 
@@ -129,10 +130,11 @@ cp target/DeathSwap-3.0.0.jar /path/to/server/plugins/
 | `/ds stop [arena]`                              | Stop an arena                                      | `deathswap.admin` |
 | `/ds swapnow`                                   | Force an immediate swap                            | `deathswap.admin` |
 | `/ds reload`                                    | Reload configuration                               | `deathswap.admin` |
+| `/ds language <lang>`                           | Change plugin language (`fr` / `en`)               | `deathswap.admin` |
 | `/ds settings`                                  | Open Settings GUI for current arena                | `deathswap.admin` |
 | `/ds help commands`                             | Display admin commands in chat                     | `deathswap.admin` |
-| `/ds admin`                                     | Open the Admin Dashboard (GUI)                     | `deathswap.admin` |
-| `/ds admin list`                                | List arenas (GUI)                                  | `deathswap.admin` |
+| `/ds admin`                                     | Open the Admin Dashboard (`ArenaListGUI`)          | `deathswap.admin` |
+| `/ds admin list`                                | List arenas (`ArenaListGUI`)                       | `deathswap.admin` |
 | `/ds admin create <name>`                       | Create a new arena                                 | `deathswap.admin` |
 | `/ds admin edit <arena>`                        | Open Settings GUI for an arena                     | `deathswap.admin` |
 | `/ds admin delete <name>`                       | Delete an arena (with confirmation)                | `deathswap.admin` |
@@ -140,7 +142,7 @@ cp target/DeathSwap-3.0.0.jar /path/to/server/plugins/
 | `/ds admin save`                                | Save global configuration                          | `deathswap.admin` |
 | `/ds admin set <arena> <prop> <val>`            | Modify an arena property                           | `deathswap.admin` |
 | `/ds admin gamerule <arena> set/remove <r> [v]` | Modify gamerules                                   | `deathswap.admin` |
-| `/ds admin command <arena> tp/reset <val>`      | Configure TP/Reset commands                        | `deathswap.admin` |
+| `/ds admin command <arena> tp/reset <val>`      | Configure TP (`default`/`none`/cmd) or Reset (`builtin`/`internal`/`cwr`, `mv`, `none`, or `;`-separated cmds) | `deathswap.admin` |
 
 > **Alias:** `/deathswap` works as well instead of `/ds`
 
@@ -152,15 +154,18 @@ cp target/DeathSwap-3.0.0.jar /path/to/server/plugins/
 
 ```
 plugins/DeathSwap/
-├── config.yml              # Global config (hub, sounds, stats, votes, challenges)
+├── config.yml              # Global config (hub, world-reset, dynamic-instances, world-optimization, sounds, stats, votes, challenges)
+├── messages_fr.yml         # French messages (Lang)
+├── messages_en.yml         # English messages (Lang)
+├── seeds.yml               # Global predefined seeds pool
+├── stats.yml               # Player statistics (single YAML file)
 ├── arenas/
 │   ├── example.yml         # Reference arena (ignored by the plugin)
-│   ├── default.yml         # "default" arena
-│   └── arena2.yml          # Other arenas...
-├── modes/
-│   ├── blockshuffle.yml    # Configurable blocks for BlockShuffle
-│   └── deathshuffle.yml    # Configurable death causes for DeathShuffle
-└── stats/                  # Player statistics (YAML)
+│   ├── default.yml         # "default" arena (auto-migrated on first boot)
+│   └── arena2.yml          # Additional arenas...
+└── modes/
+    ├── blockshuffle.yml    # Configurable blocks/items for BlockShuffle
+    └── deathshuffle.yml    # Configurable death causes for DeathShuffle
 ```
 
 ### `config.yml` (Global Configuration)
@@ -174,7 +179,44 @@ plugins/DeathSwap/
 # =========================================
 
 # World players are sent to when leaving / after game ends
-hub-world: "MainLobby"
+hub-world: "world"
+
+# Optional custom teleport command (empty = native Paper async teleport)
+teleport-command: ""
+
+# Integrated world reset engine (inspired by CyberWorldReset)
+world-reset:
+  preload-radius: 1          # Chunk radius preloaded around each player spawn (1 = 3x3)
+  auto-save-game-world: false # Keep false for maximum speed & zero disk-flush lag spikes
+
+# On-the-fly dynamic arena instances (auto-created when players join a busy arena)
+dynamic-instances:
+  enabled: true              # true = spawn as many match worlds as needed on demand
+  max-concurrent-worlds: 0   # 0 = unlimited concurrent ephemeral match worlds
+  auto-cleanup-empty: true   # Immediately remove empty waiting dynamic lobbies
+
+# Invisible RAM & performance optimizations applied to created game worlds
+world-optimization:
+  enabled: true
+  world-border-size: 1500    # Diameter in blocks (0 = disabled; auto-enlarged if spawn-radius is wider)
+  view-distance: 7           # Loaded chunk radius sent to clients (2-32, -1 = inherit server)
+  simulation-distance: 4     # Ticking chunk radius (2-32, -1 = inherit server; always <= view-distance)
+  inject-paper-world-yml: true # Inject optimized paper-world.yml using server's _version
+  chunk-sweep-interval-seconds: 30 # Unload idle non-player chunks periodically (0 = disabled)
+  mob-caps:
+    enabled: true
+    monster: 45
+    animal: 8
+    ambient: 0               # No cave bats
+    water-animal: 3
+    water-ambient: 4
+    water-underground: 2
+    axolotl: 2
+    monster-spawn-ticks: 2
+
+# Default world reset commands ("builtin" uses the integrated reset engine)
+world-reset-commands:
+  - "builtin"
 
 # Default Language
 language: "fr"
@@ -184,6 +226,21 @@ prefixes:
   deathswap: "&8[&6DeathSwap&8]"
   deathshuffle: "&8[&dDeathShuffle&8]"
   blockshuffle: "&8[&bBlockShuffle&8]"
+
+# =========================================
+#   Game-start commands
+# =========================================
+# Console commands run when a game starts, after players are teleported
+# into the game world. A command containing %player% runs once per player;
+# any other command runs once. Placeholders: %player%, %uuid%, %arena%,
+# %world%, %players%, %player_count%. A leading / is optional.
+# An arena can override this list with its own game-start-commands
+# in arenas/<id>.yml (use [] there to disable it for that arena).
+# Starter kit example:
+# game-start-commands:
+#   - "give %player% minecraft:water_bucket"
+#   - "give %player% minecraft:bread 8"
+game-start-commands: []
 
 # =========================================
 #   Features & Toggles
@@ -233,11 +290,18 @@ arenas:
     # DEATHSWAP, DEATHSHUFFLE, BLOCKSHUFFLE
     game-type: DEATHSWAP
 
+    # --- Single-World Mode ---
+    # true: keep only the default server world ("world") loaded at rest;
+    #       a temporary ephemeral dimension is created for the game and deleted on end.
+    single-world-mode: true
+    # Optional per-arena world border diameter (-1 = inherit global, 0 = disabled)
+    # world-border-size: -1
+
     # --- Worlds ---
-    game-world: "DeathSwap_Game"
-    game-world-nether: "DeathSwap_Game_nether"
-    game-world-end: "DeathSwap_Game_the_end"
-    lobby-world: "DS_WaitingLobby"
+    game-world: "world"
+    game-world-nether: "world_nether"
+    game-world-end: "world_the_end"
+    lobby-world: "world"
 
     # --- Player Limits ---
     min-players: 2
@@ -245,13 +309,20 @@ arenas:
 
     # --- Timers (seconds) ---
     timers:
-      load-time: 40              # Wait time for world generation
+      load-time: 5               # Lobby countdown overlapped with async world reset & preload
       swap-mode: FIXED           # FIXED or RANDOM
       swap-interval: 300         # FIXED mode: exact interval (seconds)
       swap-min: 120              # RANDOM mode: minimum interval
       swap-max: 420              # RANDOM mode: maximum interval
       max-game-time: 1800        # Max game duration (30 min)
       spawn-protection: 30       # Invulnerability at start (seconds)
+      swap-blindness-duration: 3 # Duration of blindness upon swapping (0 to disable)
+      spawn-radius: 100
+      min-player-distance: 50
+      grace-period-buffer: 15
+      end-game-delay: 5
+      challenge-reward-duration: 30
+      rtp-max-retries: 10
 
     # --- Round Timers (DeathShuffle / BlockShuffle) ---
     round-timers:
@@ -265,9 +336,9 @@ arenas:
       pvp-enabled: true          # false = players can't hit each other, but can attack mobs
       nether-enabled: false
       end-enabled: false
-      # World management — load worlds before CWR reset, don't unload after game
-      world-load-enabled: true             # Load worlds before reset (CWR needs them loaded)
-      world-unload-enabled: false          # Don't unload after game end
+      # World management (only needed for legacy dedicated multi-world setups)
+      world-load-enabled: false            # Integrated reset handles loading automatically
+      world-unload-enabled: false          # Ephemeral single-world dimension auto-unloads on game end
       world-load-command: "mv load %world%"     # %world% = world name placeholder
       world-unload-command: "mv unload %world%"
 
@@ -296,11 +367,17 @@ arenas:
 # Mode de jeu : DEATHSWAP, DEATHSHUFFLE, BLOCKSHUFFLE
 game-type: DEATHSWAP
 
-# Mondes (doivent être gérés par Multiverse)
-game-world: "example_Game"
-game-world-nether: "example_Game_nether"
-game-world-end: "example_Game_the_end"
-lobby-world: "example_Lobby"
+# Mode solo-monde : true = seul le monde par défaut ("world") reste chargé au repos.
+# Une dimension éphémère ultra-rapide est créée au lancement et supprimée en fin de partie.
+single-world-mode: true
+# Diamètre max du WorldBorder (-1 = valeur globale config.yml, 0 = désactivé)
+world-border-size: -1
+
+# Mondes (par défaut le monde principal du serveur, aucun Multiverse requis)
+game-world: "world"
+game-world-nether: "world_nether"
+game-world-end: "world_the_end"
+lobby-world: "world"
 
 # Joueurs
 min-players: 2
@@ -311,7 +388,7 @@ ui-mode: RICH  # RICH (BossBar + ActionBar) ou CLEAN (Chat uniquement)
 #                 TIMERS
 # ==========================================
 timers:
-  load-time: 40           # Temps d'attente dans le lobby avant TP (secondes)
+  load-time: 5            # Compte à rebours en parallèle du reset + préchargement async (secondes)
   swap-mode: FIXED        # FIXED (fixe) ou RANDOM (aléatoire)
   swap-interval: 300      # Temps entre les swaps (si FIXED)
   swap-min: 120           # Minimum temps de swap (si RANDOM)
@@ -356,6 +433,19 @@ gamerules:
   fall_damage: "true"
   fire_damage: "true"
   freeze_damage: "true"
+
+# ==========================================
+#           GAME-START COMMANDS
+# ==========================================
+# Commandes console exécutées au lancement de la partie, après la
+# téléportation des joueurs. %player% = exécutée pour chaque joueur,
+# sinon exécutée une seule fois. Placeholders : %player%, %uuid%,
+# %arena%, %world%, %players%, %player_count%.
+# Sans cette clé, la liste globale de config.yml est utilisée.
+# Kit de départ, par exemple :
+# game-start-commands:
+#   - "give %player% minecraft:water_bucket"
+#   - "give %player% minecraft:bread 8"
 
 # ==========================================
 #           STRUCTURES (SEEDS)
@@ -436,8 +526,8 @@ Modifiable via:
 
 ### Storage
 
-- YAML file in `plugins/DeathSwap/stats/`
-- Configurable auto-save (`stats.auto-save-minutes`)
+- Single YAML file: `plugins/DeathSwap/stats.yml`
+- Configurable auto-save (`stats.auto-save-minutes`) and on plugin shutdown
 
 ---
 
@@ -460,7 +550,7 @@ Enable in `config.yml` → `challenges.enabled: true`
 When enabled, players vote for a seed before the game starts:
 
 1. The system proposes `X` random seeds (configurable)
-2. Players click to vote
+2. Players click interactive **chat buttons** (`/ds vote <arena> <choice>`)
 3. The winning seed is used for world generation
 
 ---
@@ -489,26 +579,28 @@ Disable all sounds: `sounds.enabled: false`
 
 ## 🛠️ Admin Dashboard
 
-Accessible via `/ds admin` (permission `deathswap.admin`).
+Accessible via `/ds admin` or `/ds admin list` (permission `deathswap.admin`), which opens **`ArenaListGUI`**.
 
 ### Navigation
 
 ```
-📋 Admin Dashboard
-├── 🏟️ [Arena] (left-click → Details, right-click → TP to lobby)
-│   ├── ⚔️ Force Start / 🛑 Force Stop
-│   ├── 💥 Regenerate World → ⚠ Confirmation
-│   └── 👥 Manage Players
-│       └── 👤 Player Actions
+📋 Arena List (ArenaListGUI)
+├── 🏟️ [Arena] (left-click → Details, Shift+left-click → TP lobby, right-click → Delete ⚠)
+│   ├── ⚔️ Start (left normal / Shift+left force / right debug) or 🛑 Stop
+│   ├── 🔮 Force Swap (if RUNNING) / 💥 Regenerate World (if WAITING/DISABLED → ⚠ Confirmation)
+│   ├── ⚙️ Settings (SettingsGUI — Comparator)
+│   └── 👥 Manage Players (PlayerListGUI)
+│       └── 👤 Player Actions (PlayerActionGUI)
 │           ├── 🔮 Teleport
 │           ├── 📦 View Inventory
 │           ├── 👢 Kick from Arena
 │           └── ⛔ Ban from Server → ⚠ Confirmation
-├── ⭐ Reload Config (Nether Star)
+├── 📘 Arena count info (Book)
+├── 🟢 Create Arena (Emerald → creates arena_N and opens SettingsGUI)
 └── ❌ Close (Barrier)
 ```
 
-> 💡 Destructive actions (**Regenerate World** and **Ban**) go through a confirmation screen to prevent mistakes.
+> 💡 Destructive actions (**Regenerate World**, **Delete Arena**, and **Ban**) go through `ConfirmationGUI` ("Are you sure?"). Use `/ds reload` to reload the configuration.
 
 ---
 
@@ -519,12 +611,12 @@ src/main/java/be/dualsfwshield/deathswap/
 ├── DeathSwapPlugin.java      # Main class
 ├── GameInstance.java          # Game logic (base)
 ├── GameState.java             # States (WAITING/STARTING/RUNNING/ENDED/DISABLED)
-├── GameType.java              # Game mode enum
+├── GameType.java              # Extensible game mode registry class (API)
 ├── DifficultyMode.java        # Difficulty enum (PROGRESSIVE/THEMATIC/RANDOM/BALANCED)
 ├── SwapMode.java              # FIXED/RANDOM enum
 ├── UIMode.java                # RICH/CLEAN enum
 ├── SeedEntry.java             # Predefined seed record
-├── ArenaManager.java          # Multi-arena management
+├── ArenaManager.java          # Multi-arena & on-the-fly dynamic instance management
 ├── ConfigManager.java         # YAML configuration
 ├── TeamManager.java           # Team management (colors, auto-balance, penalties)
 ├── api/
@@ -556,9 +648,11 @@ src/main/java/be/dualsfwshield/deathswap/
 ├── modes/
 │   ├── DeathShuffleInstance.java
 │   ├── DeathShuffleListener.java
-│   ├── DeathCause.java        # Death cause enum
 │   ├── BlockShuffleInstance.java
 │   └── BlockShuffleListener.java
+├── world/
+│   ├── WorldResetManager.java  # Integrated reset engine (ephemeral single-world, slot pool, RAM optimizations)
+│   └── WorldResetListener.java # Portal routing & respawn protection for ephemeral worlds
 ├── stats/
 │   ├── PlayerStats.java
 │   ├── StatsManager.java
@@ -591,6 +685,7 @@ src/main/java/be/dualsfwshield/deathswap/
 graph TD
     Plugin[DeathSwapPlugin] --> CM[ConfigManager]
     Plugin --> AM[ArenaManager]
+    Plugin --> WRM[WorldResetManager]
     Plugin --> CMD[DeathSwapCommand]
     Plugin --> L[Listeners]
     Plugin --> Lang[Lang - i18n]
@@ -599,6 +694,7 @@ graph TD
     GI --> BSI[BlockShuffleInstance]
     GI --> DSI[DeathShuffleInstance]
   
+    GI --> WRM
     GI --> VM[VoteManager]
     GI --> CHM[ChallengeManager]
     GI --> SM[SoundManager]
@@ -609,6 +705,7 @@ graph TD
   
     L --> AM
     L --> GI
+    WRL[WorldResetListener] --> WRM
 ```
 
 ### Complete Class Diagram
@@ -620,6 +717,7 @@ classDiagram
         +onDisable()
         +getArenaManager()
         +getConfigManager()
+        +getWorldResetManager()
         +getStatsManager()
         +getSoundManager()
         +getTeamSelectGUI()
@@ -641,15 +739,24 @@ classDiagram
         -Map~String, GameInstance~ arenas
         +initArenas()
         +getArena(id)
+        +resolveJoinableArena(id)
+        +unregisterDynamicArena(id)
         +getPlayerArena(player)
         +reload()
+    }
+
+    class WorldResetManager {
+        +resetArenaWorlds()
+        +cleanupEphemeralWorld()
+        +applyWorldOptimizations()
+        +getActiveEphemeralWorldCount()
     }
   
     class GameInstance {
         -GameState state
         -Set~Player~ players
         +joinLobby()
-        +startGame()
+        +startGame(debug)
         +stopGame()
         +performSwap()
         +removePlayer()
@@ -674,6 +781,7 @@ classDiagram
         +ChatInputListener
         +BlockShuffleListener
         +DeathShuffleListener
+        +WorldResetListener
     }
   
     class Managers {
@@ -706,6 +814,7 @@ classDiagram
 
     DeathSwapPlugin --> ConfigManager
     DeathSwapPlugin --> ArenaManager
+    DeathSwapPlugin --> WorldResetManager
     DeathSwapPlugin --> Managers
     DeathSwapPlugin --> GUIs
   
@@ -713,6 +822,7 @@ classDiagram
     GameInstance <|-- BlockShuffleInstance
     GameInstance <|-- DeathShuffleInstance
   
+    GameInstance --> WorldResetManager
     GameInstance --> Managers
   
     Listeners --> ArenaManager
@@ -728,13 +838,12 @@ You simply need to create a class extending `GameInstance` and call `DeathSwapAP
 
 ```java
 import be.dualsfwshield.deathswap.api.DeathSwapAPI;
-import be.dualsfwshield.deathswap.GameType;
 
 // Inside your addon plugin's onEnable():
 DeathSwapAPI.registerMode(
     "MY_CUSTOM_MODE",            // Internal ID
     "My Custom Mode",            // Display Name
-    "§8[§aMyMode§8]",            // Chat Prefix
+    "&8[&aMyMode&8]",            // Chat Prefix (& format)
     MyCustomGameInstance::new    // Factory (Constructor Reference)
 );
 ```
