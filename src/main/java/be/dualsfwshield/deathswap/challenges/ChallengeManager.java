@@ -11,6 +11,7 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -110,7 +111,10 @@ public class ChallengeManager {
                 PotionEffectType effect = active.getRewardPotionEffect();
                 if (effect != null) {
                     int rewardTicks = 30 * 20; // default 30 seconds
-                    GameInstance game = plugin.getArenaManager().findByGameWorld(player.getWorld().getName());
+                    GameInstance game = plugin.getArenaManager().getPlayerArena(player);
+                    if (game == null) {
+                        game = plugin.getArenaManager().findByGameWorld(player.getWorld().getName());
+                    }
                     if (game != null) {
                         rewardTicks = game.getConfig().challengeRewardDuration * 20;
                     }
@@ -139,7 +143,23 @@ public class ChallengeManager {
     }
 
     /**
-     * Clear all active challenges (on game end).
+     * Clear active challenges for a specific set of players (isolated per match).
+     */
+    public void clearPlayers(Collection<Player> players) {
+        if (players == null || players.isEmpty()) {
+            return;
+        }
+        for (Player player : players) {
+            if (player != null) {
+                UUID uuid = player.getUniqueId();
+                activeChallenges.remove(uuid);
+                challengeProgress.remove(uuid);
+            }
+        }
+    }
+
+    /**
+     * Clear all active challenges (on full plugin shutdown/reload).
      */
     public void clearAll() {
         activeChallenges.clear();

@@ -8,7 +8,6 @@ website: https://dualsfwshield.be
 
 softdepend:
   - Multiverse-Core
-  - CyberWorldReset
 
 commands:
   ds:

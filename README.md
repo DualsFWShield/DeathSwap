@@ -78,8 +78,8 @@
 | --------------- | ------- | --------------------------------------------------------------------- |
 | Java            | 25+     | ✅                                                                    |
 | Paper (ou fork) | 26.4.1 | ✅ Paper, Purpur, etc. — **pas** Spigot/Bukkit                       |
-| Multiverse-Core | 4.x     | ⬜ Recommandé (gestion des mondes/TP) — peut être utilisé sans      |
-| CyberWorldReset | *       | ⬜ Optionnel (régénération de monde)                                 |
+| Multiverse-Core | 4.x/5.x | ⬜ Optionnel (gestion des mondes/TP native Paper intégrée)            |
+| CyberWorldReset | —       | ✅ Intégré directement dans le plugin (aucun plugin externe requis)   |
 
 ### Installation
 
@@ -88,7 +88,7 @@
 mvn clean package
 
 # 2. Copie le JAR dans le serveur
-cp target/deathswap-1.0.0.jar /chemin/serveur/plugins/
+cp target/DeathSwap-3.0.0.jar /chemin/serveur/plugins/
 
 # 3. Redémarre le serveur
 # Les fichiers config.yml et arenas/example.yml seront générés automatiquement

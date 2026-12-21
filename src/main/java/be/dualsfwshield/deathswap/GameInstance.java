@@ -16,7 +16,6 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.World;
-import org.bukkit.WorldCreator;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.Player;
@@ -40,6 +39,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -86,6 +86,18 @@ public class GameInstance {
     private BukkitTask forceStartTask;
     private int forceStartCountdown;
     private BukkitTask startTask;
+    private BukkitTask countdownTask;
+
+    // Active game world (ephemeral dimension in single-world mode, or dedicated world)
+    private World activeGameWorld;
+    private CompletableFuture<PreparedGameStart> pendingWorldPrep;
+
+    // On-the-fly dynamic instance metadata
+    private boolean dynamicInstance = false;
+    private String templateArenaId = null;
+
+    private record PreparedGameStart(World world, List<Location> spawns) {
+    }
 
     // Team Manager (null if teams disabled)
     private TeamManager teamManager;
@@ -131,15 +143,10 @@ public class GameInstance {
         readyPlayers.remove(player);
         plugin.getArenaManager().addPlayerToArena(player, arenaId);
 
-        // Teleport to lobby world via Multiverse exact destination
-        World lobbyWorld = Bukkit.getWorld(config.lobbyWorld);
-        if (lobbyWorld == null) {
-            // Force load to get the custom spawn location
-            lobbyWorld = Bukkit.createWorld(new WorldCreator(config.lobbyWorld));
-        }
-
+        // Teleport to lobby world using native Paper async teleport (falls back to default world)
+        World lobbyWorld = resolveLobbyWorld();
         if (lobbyWorld != null) {
-            mvtp(player, config.lobbyWorld, lobbyWorld.getSpawnLocation());
+            teleportPlayer(player, lobbyWorld, lobbyWorld.getSpawnLocation(), false);
         } else {
             sendMessage(player, Lang.get("error-lobby-world-not-found", "%world%",
                     config.lobbyWorld));
@@ -300,6 +307,13 @@ public class GameInstance {
 
         if (state == GameState.RUNNING) {
             checkWinCondition();
+        } else if (dynamicInstance
+                && state == GameState.WAITING
+                && lobbyPlayers.isEmpty()
+                && gamePlayers.isEmpty()
+                && plugin.getConfigManager().isAutoCleanupEmptyDynamic()) {
+            cancelStart();
+            plugin.getArenaManager().unregisterDynamicArena(arenaId);
         }
     }
 
@@ -321,40 +335,113 @@ public class GameInstance {
         player.getInventory().clear();
         player.setGameMode(GameMode.ADVENTURE);
 
-        String hubWorld = plugin.getConfigManager().getHubWorld();
-        World hub = Bukkit.getWorld(hubWorld);
+        World hub = resolveHubWorld();
         if (hub != null) {
-            mvtp(player, hubWorld, hub.getSpawnLocation());
-        } else {
-            // Fallback: basic mv tp
-            Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
-                    "mvtp " + player.getName() + " e:" + hubWorld + ":0,64,0");
+            teleportPlayer(player, hub, hub.getSpawnLocation(), false);
         }
     }
 
     /**
-     * Teleport a player to an exact location in a Multiverse world.
-     * Uses: /mvtp <player> e:<world>:<x>,<y>,<z>:<yaw>:<pitch>
+     * Teleport a player using native Paper teleport (sync or async), or an explicit
+     * custom command override when configured. Legacy {@code mvtp} commands are skipped
+     * automatically if Multiverse-Core is not installed.
      */
-    private void mvtp(Player player, String worldName, Location loc) {
-        // Try arena config first, then global
+    private void teleportPlayer(Player player, World targetWorld, Location loc, boolean sync) {
         String cmd = config.teleportCommand;
-        if (cmd == null || cmd.isEmpty()) {
+        if (cmd == null || cmd.isBlank()) {
             cmd = plugin.getConfigManager().getTeleportCommand();
         }
-        if (cmd == null || cmd.isEmpty()) {
-            cmd = "mvtp %player% e:%world%:%x%,%y%,%z%:%yaw%:%pitch%";
+        boolean hasCustomCmd = cmd != null && !cmd.isBlank();
+        if (hasCustomCmd && cmd.trim().toLowerCase().startsWith("mvtp")
+                && !plugin.getWorldResetManager().isMultiverseEnabled()) {
+            hasCustomCmd = false;
         }
 
-        cmd = cmd.replace("%player%", player.getName())
-                .replace("%world%", worldName)
-                .replace("%x%", String.valueOf(loc.getX()))
-                .replace("%y%", String.valueOf(loc.getY()))
-                .replace("%z%", String.valueOf(loc.getZ()))
-                .replace("%yaw%", String.valueOf(loc.getYaw()))
-                .replace("%pitch%", String.valueOf(loc.getPitch()));
+        if (hasCustomCmd) {
+            String worldName = targetWorld != null ? targetWorld.getName() : "";
+            String finalCmd = cmd.replace("%player%", player.getName())
+                    .replace("%world%", worldName)
+                    .replace("%x%", String.valueOf(loc.getX()))
+                    .replace("%y%", String.valueOf(loc.getY()))
+                    .replace("%z%", String.valueOf(loc.getZ()))
+                    .replace("%yaw%", String.valueOf(loc.getYaw()))
+                    .replace("%pitch%", String.valueOf(loc.getPitch()));
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), finalCmd);
+            return;
+        }
 
-        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd);
+        if (sync) {
+            if (player.isInsideVehicle()) {
+                player.leaveVehicle();
+            }
+            player.teleport(loc);
+        } else {
+            player.teleportAsync(loc);
+        }
+    }
+
+    /**
+     * Resolve the lobby world without creating new worlds (falls back to server default world).
+     */
+    public World resolveLobbyWorld() {
+        if (config.lobbyWorld != null && !config.lobbyWorld.isBlank()) {
+            World configured = Bukkit.getWorld(config.lobbyWorld);
+            if (configured != null) {
+                return configured;
+            }
+        }
+        return plugin.getWorldResetManager().getDefaultWorld();
+    }
+
+    /**
+     * Resolve the hub world without creating new worlds (falls back to server default world).
+     */
+    public World resolveHubWorld() {
+        String hubName = plugin.getConfigManager().getHubWorld();
+        if (hubName != null && !hubName.isBlank()) {
+            World configured = Bukkit.getWorld(hubName);
+            if (configured != null) {
+                return configured;
+            }
+        }
+        return plugin.getWorldResetManager().getDefaultWorld();
+    }
+
+    /**
+     * Returns true when this arena uses single-world mode (either configured explicitly
+     * or because its game-world points to the server's default world).
+     */
+    public boolean isSingleWorldEffective() {
+        return config.singleWorldMode || plugin.getWorldResetManager().isDefaultWorld(config.gameWorld);
+    }
+
+    public boolean isNetherActive() {
+        return !isSingleWorldEffective() && config.netherEnabled;
+    }
+
+    public boolean isEndActive() {
+        return !isSingleWorldEffective() && config.endEnabled;
+    }
+
+    public void markAsDynamicInstance(String templateArenaId) {
+        this.dynamicInstance = true;
+        this.templateArenaId = templateArenaId;
+    }
+
+    public boolean isDynamicInstance() {
+        return dynamicInstance;
+    }
+
+    public String getTemplateArenaId() {
+        return templateArenaId;
+    }
+
+    public World getActiveGameWorld() {
+        return activeGameWorld;
+    }
+
+    public String getActiveGameWorldName() {
+        return activeGameWorld != null ? activeGameWorld.getName() : config.gameWorld;
     }
 
     // =========================================
@@ -491,6 +578,25 @@ public class GameInstance {
             startTask = null;
         }
 
+        if (countdownTask != null) {
+            countdownTask.cancel();
+            countdownTask = null;
+        }
+
+        if (pendingWorldPrep != null) {
+            pendingWorldPrep.cancel(false);
+            pendingWorldPrep = null;
+        }
+
+        if (plugin.getVoteManager() != null) {
+            plugin.getVoteManager().cancelVote(arenaId);
+        }
+
+        if (isSingleWorldEffective() && activeGameWorld != null) {
+            plugin.getWorldResetManager().destroyEphemeralWorld(arenaId, resolveHubWorld());
+            activeGameWorld = null;
+        }
+
         if (wasStarting || wasForceTimer) {
             state = GameState.WAITING;
             broadcastLobby(Lang.get("lobby-cancel-not-enough")); // Or generic cancel message
@@ -558,31 +664,7 @@ public class GameInstance {
             // No voting — pick random seed
             SeedEntry seed;
             if (viableSeeds.isEmpty()) {
-                // Unload the previous custom nether/end to allow reset
-                String netherWorld = config.gameWorldNether;
-                if (Bukkit.getWorld(netherWorld) != null) {
-                    Bukkit.unloadWorld(netherWorld, false);
-                }
-                String endWorld = config.gameWorldEnd;
-                if (Bukkit.getWorld(endWorld) != null) {
-                    Bukkit.unloadWorld(endWorld, false);
-                }
-
-                // If loading is enabled, pre-load the worlds via command
-                if (config.worldLoadEnabled && config.worldLoadCommand != null
-                        && !config.worldLoadCommand.isEmpty()) {
-                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
-                            config.worldLoadCommand.replace("%world%", config.gameWorld));
-                    if (config.netherEnabled) {
-                        Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
-                                config.worldLoadCommand.replace("%world%", config.gameWorldNether));
-                    }
-                    if (config.endEnabled) {
-                        Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
-                                config.worldLoadCommand.replace("%world%", config.gameWorldEnd));
-                    }
-                }
-                seed = new SeedEntry("0", "Random World");
+                seed = new SeedEntry("random", "Random World");
             } else {
                 seed = viableSeeds.get(ThreadLocalRandom.current().nextInt(viableSeeds.size()));
             }
@@ -593,86 +675,198 @@ public class GameInstance {
 
     /**
      * Continue the start sequence after seed selection.
+     * Uses the integrated WorldResetManager by default, overlapping world creation,
+     * parallel async spawn finding, and spawn chunk preloading with the lobby countdown.
      */
     private void continueStartWithSeed(SeedEntry seed) {
-        // Load worlds before reset — CWR needs them loaded to reset properly
-        if (config.worldLoadEnabled) {
-            Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
-                    config.worldLoadCommand.replace("%world%", config.gameWorld));
-            if (config.netherEnabled) {
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
-                        config.worldLoadCommand.replace("%world%", config.gameWorldNether));
-            }
-            if (config.endEnabled) {
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
-                        config.worldLoadCommand.replace("%world%", config.gameWorldEnd));
-            }
-        }
-
-        // Execute configured world reset commands
         List<String> commands = config.worldResetCommands;
         if (commands == null) {
             commands = plugin.getConfigManager().getWorldResetCommands();
         }
 
-        if (commands != null && !commands.isEmpty()) {
-            // Reset overworld
-            for (String cmd : commands) {
-                String finalCmd = cmd.replace("%world%", config.gameWorld)
-                        .replace("%seed%", seed.seed());
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), finalCmd);
+        boolean useBuiltin = plugin.getConfigManager().isBuiltinReset(commands);
+        final int expectedPlayers = Math.max(1, lobbyPlayers.size());
+        final int preloadRadius = plugin.getConfigManager().getWorldResetPreloadRadius();
+        final long startMs = System.currentTimeMillis();
+
+        if (useBuiltin) {
+            World fallback = resolveHubWorld();
+            CompletableFuture<World> worldFuture;
+
+            if (isSingleWorldEffective()) {
+                worldFuture = plugin.getWorldResetManager()
+                        .prepareSingleWorldAsync(arenaId, seed.seed(), fallback,
+                                config.spawnRadius, config.worldBorderSize);
+            } else {
+                CompletableFuture<World> overworldFuture = plugin.getWorldResetManager()
+                        .resetDedicatedWorldAsync(config.gameWorld, World.Environment.NORMAL, seed.seed(), fallback,
+                                config.spawnRadius, config.worldBorderSize);
+
+                List<CompletableFuture<?>> extras = new ArrayList<>();
+                extras.add(overworldFuture);
+                if (isNetherActive()) {
+                    extras.add(plugin.getWorldResetManager()
+                            .resetDedicatedWorldAsync(config.gameWorldNether, World.Environment.NETHER, seed.seed(),
+                                    fallback, config.spawnRadius, config.worldBorderSize));
+                }
+                if (isEndActive()) {
+                    extras.add(plugin.getWorldResetManager()
+                            .resetDedicatedWorldAsync(config.gameWorldEnd, World.Environment.THE_END, seed.seed(),
+                                    fallback, config.spawnRadius, config.worldBorderSize));
+                }
+                worldFuture = CompletableFuture.allOf(extras.toArray(new CompletableFuture[0]))
+                        .thenCompose(v -> overworldFuture);
             }
 
-            // Reset dedicated Nether world (same seed)
-            if (config.netherEnabled) {
-                String netherWorld = config.gameWorldNether;
-                for (String cmd : commands) {
-                    String finalCmd = cmd.replace("%world%", netherWorld)
-                            .replace("%seed%", seed.seed());
-                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), finalCmd);
+            CompletableFuture<PreparedGameStart> prepFuture = new CompletableFuture<>();
+            this.pendingWorldPrep = prepFuture;
+
+            worldFuture.whenComplete((world, ex) -> Bukkit.getScheduler().runTask(plugin, () -> {
+                if (ex != null || world == null) {
+                    prepFuture.completeExceptionally(ex != null ? ex
+                            : new IllegalStateException("World reset returned null for arena " + arenaId));
+                    return;
+                }
+                if (state != GameState.STARTING || prepFuture.isCancelled()) {
+                    if (isSingleWorldEffective()) {
+                        plugin.getWorldResetManager().destroyEphemeralWorld(arenaId, resolveHubWorld());
+                    }
+                    activeGameWorld = null;
+                    prepFuture.cancel(false);
+                    return;
+                }
+
+                this.activeGameWorld = world;
+                setGameRules();
+
+                plugin.getWorldResetManager()
+                        .prepareSpawnsAndPreloadAsync(world, expectedPlayers,
+                                config.spawnRadius, config.minPlayerDistance, config.rtpMaxRetries, preloadRadius)
+                        .whenComplete((spawns, spawnEx) -> {
+                            if (spawnEx != null) {
+                                prepFuture.completeExceptionally(spawnEx);
+                                return;
+                            }
+                            long elapsed = System.currentTimeMillis() - startMs;
+                            plugin.getLogger().info("Arena '" + arenaId + "' world '" + world.getName()
+                                    + "' ready in " + elapsed + "ms (" + spawns.size() + " spawn(s) preloaded).");
+                            prepFuture.complete(new PreparedGameStart(world, spawns));
+                        });
+            }));
+
+            startCountdown(prepFuture);
+            return;
+        }
+
+        // Legacy external reset commands (or disabled reset when commands list is empty)
+        boolean mvEnabled = plugin.getWorldResetManager().isMultiverseEnabled();
+        if (config.worldLoadEnabled && config.worldLoadCommand != null && !config.worldLoadCommand.isBlank()
+                && (!config.worldLoadCommand.trim().toLowerCase().startsWith("mv ") || mvEnabled)) {
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
+                    config.worldLoadCommand.replace("%world%", config.gameWorld));
+            if (isNetherActive()) {
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
+                        config.worldLoadCommand.replace("%world%", config.gameWorldNether));
+            }
+            if (isEndActive()) {
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
+                        config.worldLoadCommand.replace("%world%", config.gameWorldEnd));
+            }
+        }
+
+        if (commands != null && !commands.isEmpty()) {
+            for (String cmd : commands) {
+                if (cmd != null && (!cmd.trim().toLowerCase().startsWith("mv ") || mvEnabled)) {
+                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
+                            cmd.replace("%world%", config.gameWorld).replace("%seed%", seed.seed()));
                 }
             }
-
-            // Reset dedicated End world (same seed)
-            if (config.endEnabled) {
-                String endWorld = config.gameWorldEnd;
+            if (isNetherActive()) {
                 for (String cmd : commands) {
-                    String finalCmd = cmd.replace("%world%", endWorld)
-                            .replace("%seed%", seed.seed());
-                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), finalCmd);
+                    if (cmd != null && (!cmd.trim().toLowerCase().startsWith("mv ") || mvEnabled)) {
+                        Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
+                                cmd.replace("%world%", config.gameWorldNether).replace("%seed%", seed.seed()));
+                    }
+                }
+            }
+            if (isEndActive()) {
+                for (String cmd : commands) {
+                    if (cmd != null && (!cmd.trim().toLowerCase().startsWith("mv ") || mvEnabled)) {
+                        Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
+                                cmd.replace("%world%", config.gameWorldEnd).replace("%seed%", seed.seed()));
+                    }
                 }
             }
         }
 
-        // Wait before countdown — lightning mode minimizes delay
-        long postResetDelay = config.lightningStart ? 2L : 20L;
+        CompletableFuture<PreparedGameStart> prepFuture = new CompletableFuture<>();
+        this.pendingWorldPrep = prepFuture;
+        long postResetDelay = config.lightningStart ? 1L : 10L;
+
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            startCountdown();
+            if (state != GameState.STARTING || prepFuture.isCancelled()) {
+                return;
+            }
+            World world = Bukkit.getWorld(config.gameWorld);
+            if (world == null) {
+                world = plugin.getWorldResetManager().getDefaultWorld();
+            }
+            if (world == null) {
+                prepFuture.completeExceptionally(new IllegalStateException(
+                        "Game world '" + config.gameWorld + "' is not loaded."));
+                return;
+            }
+            this.activeGameWorld = world;
+            setGameRules();
+
+            final World finalWorld = world;
+            plugin.getWorldResetManager()
+                    .prepareSpawnsAndPreloadAsync(finalWorld, expectedPlayers,
+                            config.spawnRadius, config.minPlayerDistance, config.rtpMaxRetries, preloadRadius)
+                    .whenComplete((spawns, spawnEx) -> {
+                        if (spawnEx != null) {
+                            prepFuture.completeExceptionally(spawnEx);
+                        } else {
+                            prepFuture.complete(new PreparedGameStart(finalWorld, spawns));
+                        }
+                    });
         }, postResetDelay);
+
+        startCountdown(prepFuture);
     }
 
     /**
-     * Countdown sequence after world reset.
+     * Countdown sequence overlapped concurrently with world reset and chunk preloading.
      */
-    private void startCountdown() {
-        final int waitTime = config.lightningStart ? 0 : config.loadTime;
+    private void startCountdown(CompletableFuture<PreparedGameStart> prepFuture) {
+        final int waitTime = config.lightningStart ? 0 : Math.max(0, config.loadTime);
+        if (waitTime <= 0) {
+            if (plugin.getSoundManager() != null) {
+                for (Player p : lobbyPlayers) {
+                    plugin.getSoundManager().playSound("countdown-go", p);
+                }
+            }
+            awaitPreparedAndLaunch(prepFuture);
+            return;
+        }
+
         broadcastLobby(Lang.get("game-generating", "%time%", String.valueOf(waitTime)));
 
-        new BukkitRunnable() {
+        countdownTask = new BukkitRunnable() {
             int remaining = waitTime;
 
             @Override
             public void run() {
                 if (state != GameState.STARTING) {
                     cancel();
+                    countdownTask = null;
                     return;
                 }
 
                 if (!testMode && !config.debugMode && lobbyPlayers.size() < 2) {
                     cancel();
-                    state = GameState.WAITING;
-                    broadcastLobby(Lang.get("game-not-enough-players", "%count%", String.valueOf(lobbyPlayers.size()),
-                            "%min%", "2"));
+                    countdownTask = null;
+                    cancelStart();
                     return;
                 }
 
@@ -688,12 +882,13 @@ public class GameInstance {
 
                 if (remaining <= 0) {
                     cancel();
+                    countdownTask = null;
                     if (plugin.getSoundManager() != null) {
                         for (Player p : lobbyPlayers) {
                             plugin.getSoundManager().playSound("countdown-go", p);
                         }
                     }
-                    onCountdownFinished();
+                    awaitPreparedAndLaunch(prepFuture);
                     return;
                 }
 
@@ -703,107 +898,97 @@ public class GameInstance {
     }
 
     /**
-     * Called when the countdown is finished. Load world, set rules, teleport
-     * players.
+     * Launch immediately if the prepared world & spawn chunks are already ready;
+     * otherwise wait directly on the completion future with a 60s timeout.
      */
-    private void onCountdownFinished() {
-        // Poll until game world(s) are loaded before proceeding
-        broadcastLobby(Lang.get("game-waiting-world"));
-        waitForWorldsReady(() -> {
-            // Set game rules
-            setGameRules();
-
-            // Initialize boss bar
-            currentSwapInterval = config.getNextSwapInterval();
-            if (config.uiMode == UIMode.RICH) {
-                bossBar = BossBar.bossBar(
-                        Lang.getComponent("bossbar-next-swap")
-                                .color(NamedTextColor.GOLD),
-                        1.0f,
-                        BossBar.Color.YELLOW,
-                        BossBar.Overlay.NOTCHED_10);
-            }
-
-            // Initialize grace period BEFORE teleport to ensure coverage
-            long protectionMillis = config.spawnProtection * 1000L;
-            // Add buffer for spread/loading logic
-            gracePeriodEndTime = System.currentTimeMillis() + protectionMillis + config.gracePeriodBuffer * 1000L;
-
-            // Teleport players (handles spreading internal)
-            teleportPlayersToGame();
-        });
-    }
-
-    /**
-     * Polls every second until all required game worlds are loaded,
-     * then runs the callback. Times out after 60 seconds.
-     */
-    private void waitForWorldsReady(Runnable onReady) {
-        final int maxAttempts = 60; // 60 seconds timeout
-
-        new BukkitRunnable() {
-            int attempts = 0;
-
-            @Override
-            public void run() {
-                if (state != GameState.STARTING) {
-                    cancel();
-                    return;
-                }
-
-                boolean allReady = Bukkit.getWorld(config.gameWorld) != null;
-
-                if (allReady && config.netherEnabled) {
-                    allReady = Bukkit.getWorld(config.gameWorld + "_nether") != null;
-                }
-                if (allReady && config.endEnabled) {
-                    allReady = Bukkit.getWorld(config.gameWorld + "_the_end") != null;
-                }
-
-                if (allReady) {
-                    cancel();
-                    onReady.run();
-                    return;
-                }
-
-                attempts++;
-
-                // Notify players every 5 seconds
-                if (attempts % 5 == 0) {
-                    broadcastLobby(Lang.get("game-waiting-world-progress", "%time%", String.valueOf(attempts)));
-                }
-
-                if (attempts >= maxAttempts) {
-                    cancel();
-                    plugin.getLogger().severe("World(s) failed to load within " + maxAttempts
-                            + "s — aborting game start for arena " + arenaId);
-                    broadcastLobby(Lang.get("game-world-load-timeout"));
-                    state = GameState.WAITING;
-                }
-            }
-        }.runTaskTimer(plugin, 20L, 20L); // Check every 1 second
-    }
-
-    /**
-     * Set game rules on the game world via Bukkit API.
-     */
-    private void setGameRules() {
-        World world = Bukkit.getWorld(config.gameWorld);
-        if (world != null) {
-            applyGameRulesToWorld(world);
-
-            // Force nether portal gamerule based on nether enabled state
-            setPortalGameRule(world, "allow_entering_nether_using_portals", config.netherEnabled);
+    private void awaitPreparedAndLaunch(CompletableFuture<PreparedGameStart> prepFuture) {
+        if (prepFuture == null) {
+            state = GameState.WAITING;
+            broadcastLobby(Lang.get("game-world-load-timeout"));
+            return;
         }
 
-        // Apply the same gamerules to dedicated dimension worlds
-        if (config.netherEnabled) {
+        if (prepFuture.isDone()) {
+            finishPreparedLaunch(prepFuture);
+            return;
+        }
+
+        broadcastLobby(Lang.get("game-waiting-world"));
+        prepFuture.orTimeout(60, TimeUnit.SECONDS).whenComplete((ignored, ex) ->
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    if (state != GameState.STARTING) {
+                        return;
+                    }
+                    if (ex != null) {
+                        plugin.getLogger().severe("World failed to prepare for arena " + arenaId + ": " + ex.getMessage());
+                        if (isSingleWorldEffective() && activeGameWorld != null) {
+                            plugin.getWorldResetManager().destroyEphemeralWorld(arenaId, resolveHubWorld());
+                            activeGameWorld = null;
+                        }
+                        pendingWorldPrep = null;
+                        broadcastLobby(Lang.get("game-world-load-timeout"));
+                        state = GameState.WAITING;
+                        return;
+                    }
+                    finishPreparedLaunch(prepFuture);
+                }));
+    }
+
+    private void finishPreparedLaunch(CompletableFuture<PreparedGameStart> prepFuture) {
+        if (state != GameState.STARTING) {
+            return;
+        }
+        PreparedGameStart prepared;
+        try {
+            prepared = prepFuture.join();
+        } catch (Exception ex) {
+            plugin.getLogger().severe("World preparation failed for arena " + arenaId + ": " + ex.getMessage());
+            pendingWorldPrep = null;
+            if (isSingleWorldEffective() && activeGameWorld != null) {
+                plugin.getWorldResetManager().destroyEphemeralWorld(arenaId, resolveHubWorld());
+                activeGameWorld = null;
+            }
+            broadcastLobby(Lang.get("game-world-load-timeout"));
+            state = GameState.WAITING;
+            return;
+        }
+        pendingWorldPrep = null;
+
+        // Initialize boss bar
+        currentSwapInterval = config.getNextSwapInterval();
+        if (config.uiMode == UIMode.RICH) {
+            bossBar = BossBar.bossBar(
+                    Lang.getComponent("bossbar-next-swap")
+                            .color(NamedTextColor.GOLD),
+                    1.0f,
+                    BossBar.Color.YELLOW,
+                    BossBar.Overlay.NOTCHED_10);
+        }
+
+        // Initialize grace period BEFORE teleport to ensure coverage
+        long protectionMillis = config.spawnProtection * 1000L;
+        gracePeriodEndTime = System.currentTimeMillis() + protectionMillis + config.gracePeriodBuffer * 1000L;
+
+        teleportPlayersToGame(prepared.world(), prepared.spawns());
+    }
+
+    /**
+     * Set game rules on the active game world via Bukkit API.
+     */
+    private void setGameRules() {
+        World world = getActiveGameWorld();
+        if (world != null) {
+            applyGameRulesToWorld(world);
+            setPortalGameRule(world, "allow_entering_nether_using_portals", isNetherActive());
+        }
+
+        if (isNetherActive()) {
             World nether = Bukkit.getWorld(config.gameWorldNether);
             if (nether != null) {
                 applyGameRulesToWorld(nether);
             }
         }
-        if (config.endEnabled) {
+        if (isEndActive()) {
             World end = Bukkit.getWorld(config.gameWorldEnd);
             if (end != null) {
                 applyGameRulesToWorld(end);
@@ -858,45 +1043,55 @@ public class GameInstance {
                     }
                 }
             } else {
-                // Fallback to Multiverse command for unknown/modded rules or deprecated
-                // snake_case mappings
-                plugin.getLogger().warning("Unknown GameRule '" + entry.getKey() + "', trying via Multiverse...");
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
-                        "mv gamerule set " + entry.getKey() + " " + entry.getValue() + " " + world.getName());
+                // Fallback to Multiverse command only if installed
+                if (plugin.getWorldResetManager().isMultiverseEnabled()) {
+                    plugin.getLogger().warning("Unknown GameRule '" + entry.getKey() + "', trying via Multiverse...");
+                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
+                            "mv gamerule set " + entry.getKey() + " " + entry.getValue() + " " + world.getName());
+                } else {
+                    plugin.getLogger().warning("Unknown GameRule '" + entry.getKey() + "' skipped.");
+                }
+            }
+        }
+
+        // Invisible RAM safeguard: lower max_entity_cramming when optimization is active
+        if (!config.gamerules.containsKey("max_entity_cramming")
+                && !config.gamerules.containsKey("maxEntityCramming")
+                && plugin.getConfigManager().getWorldOptimizationConfig().enabled) {
+            GameRule<?> cramRule = org.bukkit.Registry.GAME_RULE
+                    .get(org.bukkit.NamespacedKey.minecraft("max_entity_cramming"));
+            if (cramRule != null && cramRule.getType() == Integer.class) {
+                world.setGameRule((GameRule<Integer>) cramRule, 16);
             }
         }
     }
 
     /**
-     * Teleport all ready lobby players to the game world.
+     * Teleport all ready lobby players into the prepared game world using precomputed,
+     * preloaded spawn locations for near-instant launch.
      */
-    private void teleportPlayersToGame() {
-        World gameWorld = Bukkit.getWorld(config.gameWorld);
+    private void teleportPlayersToGame(World gameWorld, List<Location> precomputedSpawns) {
         if (gameWorld == null) {
-            plugin.getLogger().severe("Game world '" + config.gameWorld + "' is not loaded!");
+            plugin.getLogger().severe("Game world is not loaded for arena '" + arenaId + "'!");
             state = GameState.WAITING;
             return;
         }
 
-        // Initialize teleportation tracker
-        final int totalPlayers = lobbyPlayers.size();
+        List<Player> playersToTeleport = new ArrayList<>(lobbyPlayers);
+        final int totalPlayers = playersToTeleport.size();
+        if (totalPlayers == 0) {
+            state = GameState.WAITING;
+            return;
+        }
         final AtomicInteger teleportedCount = new AtomicInteger(0);
-
-        // We will clear lobbyPlayers and readyPlayers AFTER everyone is teleported or
-        // process individually
-        Set<Player> playersToTeleport = new HashSet<>(lobbyPlayers);
-
-        // Clear lobby sets now to prevent re-triggering?
-        // Better to clear them at the end or use a temp set.
-        // The original code iterated `new HashSet<>(lobbyPlayers)`.
 
         lobbyPlayers.clear();
         readyPlayers.clear();
 
-        // Track spawn locations for smart scatter (min distance between players)
-        List<Location> assignedSpawns = new ArrayList<>();
+        List<Location> assignedSpawns = new ArrayList<>(precomputedSpawns);
 
-        for (Player player : playersToTeleport) {
+        for (int i = 0; i < totalPlayers; i++) {
+            Player player = playersToTeleport.get(i);
 
             player.getInventory().clear();
             player.setHealth(20);
@@ -906,38 +1101,55 @@ public class GameInstance {
             gamePlayers.add(player);
             alivePlayers.add(player);
 
-            // Async RTP with smart scatter
-            teleportRandomlyAsync(player, gameWorld, assignedSpawns, config.minPlayerDistance).thenAccept(success -> {
-                if (success) {
-                    Bukkit.getScheduler().runTask(plugin, () -> {
-                        // Record this player's location for distance checks
-                        assignedSpawns.add(player.getLocation().clone());
-
-                        player.setGameMode(GameMode.SURVIVAL);
-                        if (config.uiMode == UIMode.RICH && bossBar != null) {
-                            player.showBossBar(bossBar);
-                        }
-
-                        // Apply spawn protection immediately upon arrival
-                        int prot = config.spawnProtection;
-                        player.addPotionEffect(
-                                new PotionEffect(PotionEffectType.RESISTANCE, prot * 20, 255, false, false));
-                        player.addPotionEffect(
-                                new PotionEffect(PotionEffectType.SLOW_FALLING, prot * 20, 0, false, false));
-                        player.addPotionEffect(
-                                new PotionEffect(PotionEffectType.FIRE_RESISTANCE, prot * 20, 0, false, false));
-                        player.addPotionEffect(
-                                new PotionEffect(PotionEffectType.SATURATION, prot * 20, 255, false, false));
-
+            if (i < precomputedSpawns.size()) {
+                Location targetLoc = precomputedSpawns.get(i);
+                player.teleportAsync(targetLoc).thenAccept(success -> Bukkit.getScheduler().runTask(plugin, () -> {
+                    if (!player.isOnline()) {
                         if (teleportedCount.incrementAndGet() == totalPlayers) {
                             onAllPlayersTeleported();
                         }
-                    });
-                } else {
-                    // Retry or fail?
-                    plugin.getLogger().warning("Failed to RTP player " + player.getName());
-                }
-            });
+                        return;
+                    }
+                    finalizePlayerArrival(player, targetLoc);
+                    if (teleportedCount.incrementAndGet() == totalPlayers) {
+                        onAllPlayersTeleported();
+                    }
+                }));
+            } else {
+                // Extra player joined during countdown: find spawn asynchronously
+                teleportRandomlyAsync(player, gameWorld, assignedSpawns, config.minPlayerDistance).thenAccept(success ->
+                        Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (success && player.isOnline()) {
+                                assignedSpawns.add(player.getLocation().clone());
+                                finalizePlayerArrival(player, player.getLocation());
+                            } else if (!success) {
+                                plugin.getLogger().warning("Failed to RTP player " + player.getName());
+                            }
+                            if (teleportedCount.incrementAndGet() == totalPlayers) {
+                                onAllPlayersTeleported();
+                            }
+                        }));
+            }
+        }
+    }
+
+    private void finalizePlayerArrival(Player player, Location targetLoc) {
+        player.setRespawnLocation(targetLoc, true);
+        player.setGameMode(GameMode.SURVIVAL);
+        if (config.uiMode == UIMode.RICH && bossBar != null) {
+            player.showBossBar(bossBar);
+        }
+
+        int prot = config.spawnProtection;
+        if (prot > 0) {
+            player.addPotionEffect(
+                    new PotionEffect(PotionEffectType.RESISTANCE, prot * 20, 255, false, false));
+            player.addPotionEffect(
+                    new PotionEffect(PotionEffectType.SLOW_FALLING, prot * 20, 0, false, false));
+            player.addPotionEffect(
+                    new PotionEffect(PotionEffectType.FIRE_RESISTANCE, prot * 20, 0, false, false));
+            player.addPotionEffect(
+                    new PotionEffect(PotionEffectType.SATURATION, prot * 20, 255, false, false));
         }
     }
 
@@ -1000,7 +1212,7 @@ public class GameInstance {
                 broadcastGame(Lang.get("game-pvp-off", "%time%",
                         String.valueOf(config.spawnProtection)));
             }
-            if (!config.netherEnabled || !config.endEnabled) {
+            if (!isNetherActive() || !isEndActive()) {
                 broadcastGame(Lang.get("game-nether-end-disabled"));
             }
         }
@@ -1056,7 +1268,7 @@ public class GameInstance {
 
             String base = command
                     .replace("%arena%", arenaId)
-                    .replace("%world%", config.gameWorld)
+                    .replace("%world%", getActiveGameWorldName())
                     .replace("%players%", playerNames)
                     .replace("%player_count%", String.valueOf(alivePlayers.size()));
 
@@ -1095,8 +1307,8 @@ public class GameInstance {
         findSafeLocationAsync(world, config.spawnRadius, existingSpawns, minDistance).thenAccept(loc -> {
             Bukkit.getScheduler().runTask(plugin, () -> {
                 if (loc != null) {
-                    player.teleport(loc);
-                    player.setBedSpawnLocation(loc, true);
+                    player.teleportAsync(loc);
+                    player.setRespawnLocation(loc, true);
 
                     // Temporary fall damage immunity
                     player.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 200, 0, false, false));
@@ -1699,10 +1911,32 @@ public class GameInstance {
     // =========================================
 
     /**
-     * Stop the game and send all players to hub.
+     * Stop the game, synchronously evacuate players to the hub/lobby, and destroy
+     * the ephemeral single-world dimension so only the default world stays loaded at rest.
      */
     public void stopGame() {
         state = GameState.ENDED;
+
+        // Cancel pending start/countdown/prep tasks
+        if (forceStartTask != null) {
+            forceStartTask.cancel();
+            forceStartTask = null;
+        }
+        if (startTask != null) {
+            startTask.cancel();
+            startTask = null;
+        }
+        if (countdownTask != null) {
+            countdownTask.cancel();
+            countdownTask = null;
+        }
+        if (pendingWorldPrep != null) {
+            pendingWorldPrep.cancel(false);
+            pendingWorldPrep = null;
+        }
+        if (plugin.getVoteManager() != null) {
+            plugin.getVoteManager().cancelVote(arenaId);
+        }
 
         // Cancel game loop
         if (gameLoopTask != null) {
@@ -1710,9 +1944,9 @@ public class GameInstance {
             gameLoopTask = null;
         }
 
-        // Clear challenges
+        // Clear challenges ONLY for players in this match (safe for concurrent matches)
         if (plugin.getChallengeManager() != null) {
-            plugin.getChallengeManager().clearAll();
+            plugin.getChallengeManager().clearPlayers(gamePlayers);
         }
 
         // Remove bossbar
@@ -1723,49 +1957,79 @@ public class GameInstance {
             bossBar = null;
         }
 
-        // Save users to return
+        // Save users to return before clearing state
         Set<Player> playersToReturn = new HashSet<>(gamePlayers);
+        playersToReturn.addAll(lobbyPlayers);
 
-        // Optionally unload dedicated dimension worlds
-        if (config.worldUnloadEnabled) {
-            if (config.netherEnabled) {
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
-                        config.worldUnloadCommand.replace("%world%", config.gameWorldNether));
-            }
-            if (config.endEnabled) {
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
-                        config.worldUnloadCommand.replace("%world%", config.gameWorldEnd));
-            }
-        }
+        boolean destroyEphemeral = isSingleWorldEffective();
+        World hubWorld = resolveHubWorld();
+        World lobbyWorld = resolveLobbyWorld();
 
         cleanup();
+        activeGameWorld = null;
         state = GameState.WAITING;
 
-        // Send all players based on post-game action
+        // Teleport all players out SYNCHRONOUSLY before unloading any world
         for (Player p : playersToReturn) {
+            if (!p.isOnline()) {
+                continue;
+            }
             p.setGameMode(GameMode.ADVENTURE);
             p.getInventory().clear();
 
             if (config.postGameAction == ConfigManager.PostGameAction.REJOIN) {
-                // Re-join the arena lobby automatically
-                joinLobby(p);
+                if (lobbyWorld != null) {
+                    teleportPlayer(p, lobbyWorld, lobbyWorld.getSpawnLocation(), true);
+                }
+                if (dynamicInstance && templateArenaId != null) {
+                    GameInstance rejoinTarget = plugin.getArenaManager().resolveJoinableArena(templateArenaId);
+                    if (rejoinTarget != null && !rejoinTarget.equals(this)) {
+                        rejoinTarget.joinLobby(p);
+                    }
+                } else {
+                    joinLobby(p);
+                }
             } else {
-                // MAIN_LOBBY (default) - send to hub world
                 if (config.postGameCommand != null && !config.postGameCommand.isEmpty()) {
-                    // Custom command executed as the player (supports %player% placeholder)
+                    if (hubWorld != null) {
+                        teleportPlayer(p, hubWorld, hubWorld.getSpawnLocation(), true);
+                    }
                     String cmd = config.postGameCommand.replace("%player%", p.getName());
                     p.performCommand(cmd);
-                } else {
-                    // Built-in: use mvtp to hub world
-                    String hubWorld = plugin.getConfigManager().getHubWorld();
-                    World hub = Bukkit.getWorld(hubWorld);
-                    if (hub != null) {
-                        mvtp(p, hubWorld, hub.getSpawnLocation());
-                    } else {
-                        Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
-                                "mvtp " + p.getName() + " e:" + hubWorld + ":0,64,0");
-                    }
+                } else if (hubWorld != null) {
+                    teleportPlayer(p, hubWorld, hubWorld.getSpawnLocation(), true);
                 }
+            }
+        }
+
+        // Unload & delete ephemeral dimension asynchronously (single-world mode)
+        if (destroyEphemeral) {
+            plugin.getWorldResetManager().destroyEphemeralWorld(arenaId, hubWorld);
+        } else if (config.worldUnloadEnabled) {
+            boolean mvEnabled = plugin.getWorldResetManager().isMultiverseEnabled();
+            if (isNetherActive()) {
+                unloadDedicatedWorld(config.gameWorldNether, mvEnabled);
+            }
+            if (isEndActive()) {
+                unloadDedicatedWorld(config.gameWorldEnd, mvEnabled);
+            }
+        }
+
+        // Unregister on-the-fly dynamic arena instances to avoid memory leaks
+        if (dynamicInstance) {
+            plugin.getArenaManager().unregisterDynamicArena(arenaId);
+        }
+    }
+
+    private void unloadDedicatedWorld(String worldName, boolean mvEnabled) {
+        if (config.worldUnloadCommand != null && !config.worldUnloadCommand.isBlank()
+                && (!config.worldUnloadCommand.trim().toLowerCase().startsWith("mv ") || mvEnabled)) {
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
+                    config.worldUnloadCommand.replace("%world%", worldName));
+        } else {
+            World w = Bukkit.getWorld(worldName);
+            if (w != null) {
+                Bukkit.unloadWorld(w, false);
             }
         }
     }
@@ -1900,7 +2164,7 @@ public class GameInstance {
     }
 
     public Location getLobbyLocation() {
-        World w = Bukkit.getWorld(config.lobbyWorld);
+        World w = resolveLobbyWorld();
         return w != null ? w.getSpawnLocation() : null;
     }
 

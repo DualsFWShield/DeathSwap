@@ -1,44 +1,36 @@
-# 🚀 Release Notes - DeathSwap (V2.1.0 Globale)
+# 🚀 Release Notes - DeathSwap v3.0.0
 
-Bienvenue dans la version complète de **DeathSwap** ! Ce document résume l'intégralité du travail accompli, des toutes premières lignes de code aux dernières fonctionnalités de groupe.
+Mise à jour majeure centrée sur l'autonomie complète du plugin (zéro dépendance externe pour les mondes et le reset), le support natif mono-monde, la création de mondes *on-the-fly* en nombre illimité et la réduction drastique de la consommation RAM/CPU.
 
-## ✨ Fonctionnalités Majeures et Modes de Jeu
-* **DeathSwap (Mode Classique)** : Implémentation complète du jeu de base, gestion de l'état de la partie, des joueurs (lobby, en cours, spectateurs) et protection anti-solo.
-* **BlockShuffle** : Ajout d'un mode de jeu où les joueurs doivent trouver / se tenir sur des blocs spécifiques. Ajout de plusieurs niveaux de difficulté (incluant une difficulté *Extrême* très ludique) et gestion dynamique des blocs.
-* **DeathShuffle** : Ajout d'un mode axé sur différentes manières de mourir, avec des sous-modes originaux comme "Item Race", "Death Run" ou "Unique Targets".
-* **Système d'Équipes (Dernier ajout majeur !)** : 
-  * Création d'un robuste `TeamManager` avec auto-équilibrage et tailles d'équipes dynamiques.
-  * *DeathSwap en équipe* : Swaps collectifs, partages d'inventaires pour toute l'équipe, pénalité de vie (moitié de la vie perdue) pour les survivants lors de la mort d'un coéquipier, et perte d'un pourcentage aléatoire du butin partagé.
-  * Les modes *BlockShuffle* et *DeathShuffle* intègrent également pleinement le travail coopératif et les scores de groupe.
+## 🔥 Nouveautés majeures de la v3.0.0
 
-## 🎛️ Interfaces Utilisateur (GUIs)
-Le plugin a été pensé pour être 100% configurable en jeu via des menus interactifs.
-* **Menus d'Administration et Arène** : `SettingsGUI`, `GamerulesGUI`, `ArenaListGUI`, `AdminGUI`, `ArenaDetailsGUI`. Permettent de configurer les règles, les arènes, et les propriétés à la volée.
-* **Menus de Configuration des Joueurs** : 
-  * `PlayerConfigGUI` (accès via objet Hopper au lobby) pour paramétrer rapidement la partie (Timer de Swap, PvP, protection et rayon de spawn, durée d'aveuglement post-swap, etc.).
-  * `TeamSelectGUI` (accès via la Boussole) pour rejoindre manuellement une équipe par couleur.
-* **Menus de Gestion / Aide** : `HelpGUI` interactif pour les commandes, et menus divers pour sélectionner les cibles/défis dans les modes Shuffle.
+### ♻️ Moteur CyberWorldReset intégré directement
+* Plus besoin d'installer **CyberWorldReset** ni **Multiverse-Core** : le moteur de réinitialisation est embarqué dans `be.dualsfwshield.deathswap.world` (`WorldResetManager` & `WorldResetListener`).
+* Déplacement atomique O(1) des dossiers vers `.world_trash/` et suppression asynchrone sur un pool I/O dédié (zéro blocage du main thread).
+* Conservation de `paper-world.yml` en mode multi-mondes dédié.
+* Recherche de spawns RTP parallèle (`getChunkAtAsync` urgent) + préchargement ciblé autour de chaque spawn superposés au compte à rebours.
+* Téléportations natives Paper (`teleportAsync` en partie, synchrone à l'évacuation avant déchargement) et `setRespawnLocation`.
+* Hook Multiverse-Core 4/5 conservé en optionnel par réflexion uniquement.
 
-## 🛠️ Configuration & Gestion Avancée
-* **ConfigManager Multi-Arènes** : Centralisation complète de la configuration. Chaque arène possède sa propre conf indépendante. Support total pour instancier plusieurs parties en simultané !
-* **Gestion des Dimensions** : Prise en charge officielle du Nether et de l'End. Compatible *Multiverse* pour permettre l'assignation de mondes dédiés aux dimensions spécifiques avec reset indépendant.
-* **Systèmes Annexes Intégrés** : Statistiques, Leaderboards, système de Votes, gestion des Défis (Challenges), API "DeathSwapAPI" pour les développeurs, et Sound Manager.
+### 🌍 Support natif mono-monde (`world`) & mondes *on-the-fly*
+* **Mode mono-monde par défaut (`single-world-mode: true`)** : seul le monde principal du serveur (`world`) reste chargé au repos (lobby + hub).
+* **Instances d'arènes dynamiques (`dynamic-instances`)** : quand des joueurs rejoignent une arène déjà pleine ou en cours via `/ds join`, un nouveau lobby et une nouvelle dimension éphémère (`deathswap:ds_slot_<N>`) sont créés automatiquement *on-the-fly* (sans limite par défaut, `max-concurrent-worlds: 0`).
+* **Nettoyage automatique** : en fin de partie (ou dès qu'un lobby dynamique se vide), les joueurs sont évacués, la dimension est déchargée (`autoSave=false`), supprimée en arrière-plan et le slot est libéré pour réutilisation.
+* **Isolation multi-parties** : challenges (`clearPlayers`) et votes (`cancelVote`) strictement isolés par arène.
 
-## 🌍 Traduction & Localisation (I18n)
-* Système complet de localisation avec commutation de langue dynamique en jeu.
-* Tous les messages, GUIs et actions traduits en **Français** (`messages_fr.yml`) et **Anglais** (`messages_en.yml`). 
-* Support ouvert pour intégrer localement d'autres langues.
+### 🧠 Optimisations RAM & CPU invisibles (`world-optimization`)
+* **WorldBorder automatique** (`world-border-size: 1500` par défaut, surchargeable par arène via `/ds admin set <arena> worldborder <size>`), garanti `>= spawnRadius * 2 + 200`.
+* **Distances découplées** : `simulation-distance: 4` et `view-distance: 7`.
+* **Mob caps ambiants réduits** (`SpawnCategory`) : chauves-souris désactivées (`ambient: 0`), limites réduites pour les entités aquatiques et ambiantes.
+* **GameRules RAM** : `spawn_chunk_radius: 0` et `max_entity_cramming: 16` (si non surchargé).
+* **Injection `paper-world.yml` dynamique** : détecte automatiquement `_version` depuis `config/paper-world-defaults.yml` et applique `auto-save-interval: -1`, `delay-chunk-unloads-by: 2s`, `max-auto-save-chunks-per-tick: 0`, `prevent-moving-into-unloaded-chunks: true`, `max-entity-collisions: 4`, `optimize-explosions: true`, `hopper.disable-move-event: true` et despawn accéléré des items courants (30s).
+* **Balayeur de chunks inactifs** : décharge périodiquement (`chunk-sweep-interval-seconds: 30`) jusqu'à 64 chunks inactifs par monde hors `viewDistance + 2` des joueurs.
 
-## 🐛 Corrections de Bugs & Stabilité (Depuis J0)
-* **Compatibilité** : Mise à niveau de l'API pour assurer une validation sur Paper 1.21.11.
-* **Améliorations Systèmes** :
-  * Fixation des timers du jeu qui ne reposent plus sur des valeurs statiques mais sur des tâches programmées asynchrones (BukkitRunnable).
-  * Rechargement dynamique correct (reload plugin) des configurations pour Block et Death Shuffle. Normalisation des clés config.
-  * Correction massive des problèmes imports redondants, et de résolution des types génériques (`Map`, `List`, `UUID`) pour finaliser la version buildée.
-  * Sécurisation du code empêchant le verrouillage de fichiers (`test-classes`) lors du nettoyage Maven.
-  * Plusieurs sprints de stabilisation ("Many fixes to get to a stable version") au grand cœur du moteur de jeu.
+## 🧹 Nettoyage v3.0.0
+* Suppression des dossiers/fichiers obsolètes : `CyberWorldReset-main/`, `modes/` (racine v1.0), `target/` (artefacts 2.1.0), `functionnality.md`.
+* Mise à jour de `.gitignore` pour ignorer intégralement `target/`.
+* Retrait de `CyberWorldReset` des `softdepend` de `plugin.yml`.
 
-## 👨‍💻 Environnement de Projet
-* Structuration et documentation propre des sources (`README.md`, `WIKI`).
-* Intégration sur GitHub Actions pour les Workflows de Release.
-* Définition précise des licences (`LICENSE.md`) et règles d'exclusion (`.gitignore`).
+## ⚙️ Prérequis
+* **Java 25+**
+* **Paper 26.4.1** (ou fork compatible)

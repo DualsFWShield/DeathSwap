@@ -43,8 +43,10 @@ public class ArenaDetailsGUI implements Listener {
     public void open(Player player, String arenaId) {
         // Try getting active game instance first
         GameInstance arena = plugin.getArenaManager().getArena(arenaId);
-        // If not loaded, check if config exists
-        ConfigManager.ArenaConfig config = plugin.getConfigManager().getArenaConfig(arenaId);
+        // Resolve config from active dynamic instance or persisted arena config
+        ConfigManager.ArenaConfig config = (arena != null)
+                ? arena.getConfig()
+                : plugin.getConfigManager().getArenaConfig(arenaId);
 
         if (config == null) {
             Lang.send(player, "gui-details-error-not-found");
@@ -205,8 +207,9 @@ public class ArenaDetailsGUI implements Listener {
             } else if (arena == null || arena.getState() == GameState.WAITING
                     || arena.getState() == GameState.DISABLED) {
                 // Regenerate logic
-                ConfigManager.ArenaConfig config = plugin.getConfigManager()
-                        .getArenaConfig(arenaId);
+                ConfigManager.ArenaConfig config = (arena != null)
+                        ? arena.getConfig()
+                        : plugin.getConfigManager().getArenaConfig(arenaId);
                 if (config == null)
                     return;
 
@@ -222,10 +225,29 @@ public class ArenaDetailsGUI implements Listener {
                                     arena.sendToHub(p);
                                 }
                             }
-                            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "cwr reset " + gameWorld);
-                            Lang.send(player, "gui-details-regen-success", "%world%",
-                                    gameWorld);
-                            player.playSound(player.getLocation(), Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 1.0f);
+                            boolean singleWorld = (arena != null && arena.isSingleWorldEffective())
+                                    || config.singleWorldMode
+                                    || plugin.getWorldResetManager().isDefaultWorld(gameWorld);
+                            if (singleWorld) {
+                                plugin.getWorldResetManager().destroyEphemeralWorld(arenaId,
+                                        plugin.getWorldResetManager().getDefaultWorld());
+                                Lang.send(player, "gui-details-regen-success", "%world%", gameWorld);
+                                player.playSound(player.getLocation(), Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 1.0f);
+                            } else {
+                                plugin.getWorldResetManager().resetDedicatedWorldAsync(
+                                        gameWorld,
+                                        org.bukkit.World.Environment.NORMAL,
+                                        "random",
+                                        plugin.getWorldResetManager().getDefaultWorld())
+                                        .whenComplete((w, ex) -> Bukkit.getScheduler().runTask(plugin, () -> {
+                                            if (ex != null) {
+                                                plugin.getLogger().severe("Manual reset failed for " + gameWorld + ": " + ex.getMessage());
+                                            } else if (player.isOnline()) {
+                                                Lang.send(player, "gui-details-regen-success", "%world%", gameWorld);
+                                                player.playSound(player.getLocation(), Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 1.0f);
+                                            }
+                                        }));
+                            }
                         },
                         () -> open(player, arenaId));
             }

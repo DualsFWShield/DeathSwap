@@ -86,11 +86,10 @@ public class LobbyListener implements Listener {
     }
 
     /**
-     * Check if a player is in any arena's lobby world.
+     * Check if a player is currently waiting in an arena lobby.
      */
     private boolean isInLobby(Player player) {
-        String worldName = player.getWorld().getName();
-        GameInstance arena = plugin.getArenaManager().findByLobbyWorld(worldName);
-        return arena != null;
+        GameInstance arena = plugin.getArenaManager().getPlayerArena(player);
+        return arena != null && arena.getLobbyPlayers().contains(player);
     }
 }

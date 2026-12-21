@@ -177,9 +177,14 @@ public class AdminGUI implements Listener {
                         Lang.send(player, "gui-admin-details-soon");
                     }
                 } else if (event.getClick() == ClickType.RIGHT) {
-                    player.teleport(arena.getLobbyLocation());
-                    Lang.send(player, "gui-admin-tp-success", "%arena%",
-                            arena.getArenaId());
+                    org.bukkit.Location lobbyLoc = arena.getLobbyLocation();
+                    if (lobbyLoc != null) {
+                        player.teleportAsync(lobbyLoc);
+                        Lang.send(player, "gui-admin-tp-success", "%arena%",
+                                arena.getArenaId());
+                    } else {
+                        Lang.send(player, "gui-list-tp-lobby-error");
+                    }
                 } else if (event.getClick() == ClickType.MIDDLE) {
                     // Config
                     plugin.getSettingsGUI().open(player, arena.getArenaId());

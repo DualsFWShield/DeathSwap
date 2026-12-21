@@ -13,11 +13,14 @@ import be.dualsfwshield.deathswap.sounds.SoundManager;
 import be.dualsfwshield.deathswap.stats.LeaderboardManager;
 import be.dualsfwshield.deathswap.stats.StatsManager;
 import be.dualsfwshield.deathswap.vote.VoteManager;
+import be.dualsfwshield.deathswap.world.WorldResetListener;
+import be.dualsfwshield.deathswap.world.WorldResetManager;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public class DeathSwapPlugin extends JavaPlugin {
 
     private ConfigManager configManager;
+    private WorldResetManager worldResetManager;
     private ArenaManager arenaManager;
     private StatsManager statsManager;
     private SoundManager soundManager;
@@ -47,6 +50,10 @@ public class DeathSwapPlugin extends JavaPlugin {
 
         // 1. Config Manager
         this.configManager = new ConfigManager(this);
+
+        // 1b. Integrated World Reset Manager
+        this.worldResetManager = new WorldResetManager(this);
+        getServer().getPluginManager().registerEvents(new WorldResetListener(this, worldResetManager), this);
 
         // 2. Feature Managers
         if (configManager.isStatsEnabled()) {
@@ -129,7 +136,10 @@ public class DeathSwapPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         if (arenaManager != null) {
-            arenaManager.reload(); // Stops all games
+            arenaManager.shutdown(); // Stops all games without re-creating instances
+        }
+        if (worldResetManager != null) {
+            worldResetManager.shutdown(); // Unloads & cleans up ephemeral game worlds
         }
         if (statsManager != null) {
             statsManager.shutdown();
@@ -139,6 +149,10 @@ public class DeathSwapPlugin extends JavaPlugin {
 
     public ConfigManager getConfigManager() {
         return configManager;
+    }
+
+    public WorldResetManager getWorldResetManager() {
+        return worldResetManager;
     }
 
     public ArenaManager getArenaManager() {

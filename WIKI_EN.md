@@ -1160,7 +1160,7 @@ plugin.getStatsManager().getPlayerStats(player.getUniqueId()).addWins(1);
 
 ---
 
-*Documentation for DeathSwap v1.0.0 — Plugin by [DualsFWShield](https://dualsfwshield.be)*
+*Documentation for DeathSwap v3.0.0 — Plugin by [DualsFWShield](https://dualsfwshield.be)*
 
 ---
 

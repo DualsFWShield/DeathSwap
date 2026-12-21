@@ -217,13 +217,21 @@ public class ArenaListGUI implements Listener {
             } else if (event.getClick() == ClickType.SHIFT_LEFT) {
                 // TP Lobby
                 GameInstance game = plugin.getArenaManager().getArena(arenaId);
-                org.bukkit.World world = (game != null) ? game.getLobbyLocation().getWorld()
-                        : Bukkit.getWorld(plugin.getConfigManager().getArenaConfig(arenaId).lobbyWorld);
-                if (world != null) {
-                    player.teleport(world.getSpawnLocation());
+                org.bukkit.Location lobbyLoc = (game != null) ? game.getLobbyLocation() : null;
+                if (lobbyLoc != null) {
+                    player.teleportAsync(lobbyLoc);
                     Lang.send(player, "gui-list-tp-lobby-success", "%arena%", arenaId);
                 } else {
-                    Lang.send(player, "gui-list-tp-lobby-error");
+                    org.bukkit.World world = Bukkit.getWorld(plugin.getConfigManager().getArenaConfig(arenaId).lobbyWorld);
+                    if (world == null) {
+                        world = plugin.getWorldResetManager().getDefaultWorld();
+                    }
+                    if (world != null) {
+                        player.teleportAsync(world.getSpawnLocation());
+                        Lang.send(player, "gui-list-tp-lobby-success", "%arena%", arenaId);
+                    } else {
+                        Lang.send(player, "gui-list-tp-lobby-error");
+                    }
                 }
             } else if (event.getClick() == ClickType.RIGHT) {
                 // Delete → open ConfirmationGUI

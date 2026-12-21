@@ -7,11 +7,17 @@
 # Mode de jeu : DEATHSWAP, DEATHSHUFFLE, BLOCKSHUFFLE
 game-type: DEATHSWAP
 
-# Mondes (doivent être gérés par Multiverse)
-game-world: "example_Game"
-game-world-nether: "example_Game_nether"
-game-world-end: "example_Game_the_end"
-lobby-world: "example_Lobby"
+# Mode solo-monde : true = seul le monde par défaut ("world") reste chargé au repos.
+# Une dimension éphémère ultra-rapide est créée au lancement et supprimée en fin de partie.
+single-world-mode: true
+# Diamètre max du WorldBorder (-1 = valeur globale config.yml, 0 = désactivé)
+world-border-size: -1
+
+# Mondes (par défaut le monde principal du serveur, aucun Multiverse requis)
+game-world: "world"
+game-world-nether: "world_nether"
+game-world-end: "world_the_end"
+lobby-world: "world"
 
 # Joueurs
 min-players: 2
@@ -22,7 +28,7 @@ ui-mode: RICH  # RICH (BossBar + ActionBar) ou CLEAN (Chat uniquement)
 #                 TIMERS
 # ==========================================
 timers:
-  load-time: 40           # Temps d'attente dans le lobby avant TP (secondes)
+  load-time: 5            # Compte à rebours en parallèle du reset + préchargement async (secondes)
   swap-mode: FIXED        # FIXED (fixe) ou RANDOM (aléatoire)
   swap-interval: 300      # Temps entre les swaps (si FIXED)
   swap-min: 120           # Minimum temps de swap (si RANDOM)

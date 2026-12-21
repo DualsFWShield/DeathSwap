@@ -72,10 +72,13 @@ public class DeathShuffleListener implements Listener {
             dsi.consumePendingRespawn(player.getUniqueId());
 
             // Respawn in the game world at their last location
-            if (player.getBedSpawnLocation() != null) {
-                event.setRespawnLocation(player.getBedSpawnLocation());
+            if (player.getRespawnLocation() != null) {
+                event.setRespawnLocation(player.getRespawnLocation());
             } else {
-                org.bukkit.World gameWorld = Bukkit.getWorld(game.getConfig().gameWorld);
+                org.bukkit.World gameWorld = game.getActiveGameWorld();
+                if (gameWorld == null) {
+                    gameWorld = Bukkit.getWorld(game.getConfig().gameWorld);
+                }
                 if (gameWorld != null) {
                     event.setRespawnLocation(gameWorld.getSpawnLocation());
                 }

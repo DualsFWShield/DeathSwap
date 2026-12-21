@@ -21,8 +21,9 @@
 🛠️ **Custom GameMode API** — Developers can register their own modes using the DeathSwapAPI
 🌐 **Bilingual** — French and English support
 ⚡ **Lightning Fast Start** — Bypass wait times for instant gameplay!
-🌍 **Custom Dimensions** — Configurable Nether & End worlds per arena with dedicated gamerules
-🛡️ **World-Ready Polling** — Intelligent loading checks ensuring CWR and Multiverse worlds are securely loaded
+♻️ **Built-in CyberWorldReset Engine** — No external reset plugin or Multiverse required!
+🌍 **Single-World & On-the-Fly Worlds** — Keep only `world` loaded at rest; unlimited ephemeral match worlds are created on demand and deleted automatically on match end
+🧠 **Invisible RAM Optimizations** — WorldBorder cap, decoupled view/simulation distance, ambient mob cap trimming, `auto-save: false`, dynamic `paper-world.yml` injection, and idle chunk sweeper
 
 ---
 
@@ -38,10 +39,9 @@
 
 ## 📋 Quick Start
 
-1. Drop the JAR in `plugins/`
-2. Create worlds (Multiverse recommended): `mv create DS_Game normal` + `mv create DS_Lobby normal`
-3. Copy `arenas/example.yml` → `arenas/default.yml`, edit your world names
-4. `/ds reload` then `/ds join`
+1. Drop the JAR in `plugins/` (works out of the box with a single `world`!)
+2. Optional: copy `arenas/example.yml` → `arenas/default.yml` and tweak settings
+3. `/ds reload` then `/ds join` (unlimited on-the-fly match worlds spawn automatically)
 
 ---
 
@@ -68,8 +68,8 @@
 |-----------|---------|--------|
 | Java | 25+ | ✅ Required |
 | Paper (or fork) | 26.4.1 | ✅ Required |
-| Multiverse-Core | 4.x | ⬜ Recommended |
-| CyberWorldReset | * | ⬜ Optional |
+| Multiverse-Core | 4.x/5.x | ⬜ Optional (native Paper worlds/TP built in) |
+| CyberWorldReset | — | ✅ Built in (no external plugin needed) |
 
 ---
 

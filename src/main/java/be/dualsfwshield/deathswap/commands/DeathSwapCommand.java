@@ -111,14 +111,24 @@ public class DeathSwapCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
+        if (plugin.getArenaManager().getPlayerArena(player) != null) {
+            Lang.send(player, "cmd-join-already-in-game");
+            return true;
+        }
+
         String arenaId = "default";
         if (args.length > 1) {
             arenaId = args[1];
         }
 
-        GameInstance game = plugin.getArenaManager().getArena(arenaId);
-        if (game == null) {
+        if (plugin.getArenaManager().getArena(arenaId) == null) {
             Lang.send(player, "cmd-join-not-found", "%arena%", arenaId);
+            return true;
+        }
+
+        GameInstance game = plugin.getArenaManager().resolveJoinableArena(arenaId);
+        if (game == null) {
+            Lang.send(player, "cmd-join-max-worlds");
             return true;
         }
 
@@ -216,6 +226,8 @@ public class DeathSwapCommand implements CommandExecutor, TabCompleter {
                     "%state%", game.getState().name(),
                     "%count%", String.valueOf(game.getAlivePlayers().size()));
         }
+        Lang.send(sender, "cmd-list-active-worlds",
+                "%count%", String.valueOf(plugin.getWorldResetManager().getActiveEphemeralWorldCount()));
         return true;
     }
 
@@ -537,6 +549,8 @@ public class DeathSwapCommand implements CommandExecutor, TabCompleter {
                 // Worlds
                 case "lobby" -> config.lobbyWorld = value;
                 case "game" -> config.gameWorld = value;
+                case "singleworld" -> config.singleWorldMode = Boolean.parseBoolean(value);
+                case "worldborder" -> config.worldBorderSize = Integer.parseInt(value);
 
                 // Game Type
                 case "gametype" -> config.gameType = be.dualsfwshield.deathswap.GameType.valueOf(value.toUpperCase());
@@ -658,10 +672,10 @@ public class DeathSwapCommand implements CommandExecutor, TabCompleter {
                 config.worldResetCommands.add("mv regen %world% -s %seed%");
                 config.worldResetCommands.add("mv confirm");
                 Lang.send(player, "cmd-admin-command-reset-mv");
-            } else if (value.toLowerCase().startsWith("cwr")) {
+            } else if (value.equalsIgnoreCase("builtin") || value.equalsIgnoreCase("internal")
+                    || value.toLowerCase().startsWith("cwr")) {
                 config.worldResetCommands = new ArrayList<>();
-                config.worldResetCommands.add("cwr edit %world% setSeed %seed%");
-                config.worldResetCommands.add("cwr reset %world%");
+                config.worldResetCommands.add("builtin");
                 Lang.send(player, "cmd-admin-command-reset-cwr");
             } else {
                 // Custom splitted by ';'
@@ -793,7 +807,7 @@ public class DeathSwapCommand implements CommandExecutor, TabCompleter {
             if (sub.equals("admin")) {
                 if (adminSub.equals("set")) {
                     return filter(Arrays.asList(
-                            "lobby", "game", "gametype", "minplayers", "maxplayers", "uimode",
+                            "lobby", "game", "singleworld", "worldborder", "gametype", "minplayers", "maxplayers", "uimode",
                             "loadtime", "swapmode", "swapinterval", "swapmin", "swapmax",
                             "maxgametime", "spawnprotection", "swapblindnessduration", "roundtimeeasy", "roundtimemedium",
                             "roundtimehard", "roundtimeextreme", "pvp", "nether", "end", "resilience",

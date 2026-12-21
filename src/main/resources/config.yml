@@ -3,7 +3,44 @@
 # =========================================
 
 # World players are sent to when leaving / after game ends
-hub-world: "MainLobby"
+hub-world: "world"
+
+# Optional custom teleport command (empty = native Paper async teleport)
+teleport-command: ""
+
+# Integrated world reset engine (inspired by CyberWorldReset)
+world-reset:
+  preload-radius: 1          # Chunk radius preloaded around each player spawn (1 = 3x3)
+  auto-save-game-world: false # Keep false for maximum speed & zero disk-flush lag spikes
+
+# On-the-fly dynamic arena instances (auto-created when players join a busy arena)
+dynamic-instances:
+  enabled: true              # true = spawn as many match worlds as needed on demand
+  max-concurrent-worlds: 0   # 0 = unlimited concurrent ephemeral match worlds
+  auto-cleanup-empty: true   # Immediately remove empty waiting dynamic lobbies
+
+# Invisible RAM & performance optimizations applied to created game worlds
+world-optimization:
+  enabled: true
+  world-border-size: 1500    # Diameter in blocks (0 = disabled; auto-enlarged if spawn-radius is wider)
+  view-distance: 7           # Loaded chunk radius sent to clients (2-32, -1 = inherit server)
+  simulation-distance: 4     # Ticking chunk radius (2-32, -1 = inherit server; always <= view-distance)
+  inject-paper-world-yml: true # Inject optimized paper-world.yml using server's _version
+  chunk-sweep-interval-seconds: 30 # Unload idle non-player chunks periodically (0 = disabled)
+  mob-caps:
+    enabled: true
+    monster: 45
+    animal: 8
+    ambient: 0               # No cave bats
+    water-animal: 3
+    water-ambient: 4
+    water-underground: 2
+    axolotl: 2
+    monster-spawn-ticks: 2
+
+# Default world reset commands ("builtin" uses the integrated reset engine)
+world-reset-commands:
+  - "builtin"
 
 # Default Language
 language: "fr"
@@ -77,11 +114,18 @@ arenas:
     # DEATHSWAP, DEATHSHUFFLE, BLOCKSHUFFLE
     game-type: DEATHSWAP
 
+    # --- Single-World Mode ---
+    # true: keep only the default server world ("world") loaded at rest;
+    #       a temporary ephemeral dimension is created for the game and deleted on end.
+    single-world-mode: true
+    # Optional per-arena world border diameter (-1 = inherit global, 0 = disabled)
+    # world-border-size: -1
+
     # --- Worlds ---
-    game-world: "DeathSwap_Game"
-    game-world-nether: "DeathSwap_Game_nether"
-    game-world-end: "DeathSwap_Game_the_end"
-    lobby-world: "DS_WaitingLobby"
+    game-world: "world"
+    game-world-nether: "world_nether"
+    game-world-end: "world_the_end"
+    lobby-world: "world"
 
     # --- Player Limits ---
     min-players: 2
@@ -89,7 +133,7 @@ arenas:
 
     # --- Timers (seconds) ---
     timers:
-      load-time: 40              # Wait time for world generation
+      load-time: 5               # Lobby countdown overlapped with async world reset & preload
       swap-mode: FIXED           # FIXED or RANDOM
       swap-interval: 300         # FIXED mode: exact interval (seconds)
       swap-min: 120              # RANDOM mode: minimum interval
@@ -116,9 +160,9 @@ arenas:
       pvp-enabled: true          # false = players can't hit each other, but can attack mobs
       nether-enabled: false
       end-enabled: false
-      # World management — load worlds before CWR reset, don't unload after game
-      world-load-enabled: true             # Load worlds before reset (CWR needs them loaded)
-      world-unload-enabled: false          # Don't unload after game end
+      # World management (only needed for legacy dedicated multi-world setups)
+      world-load-enabled: false            # Integrated reset handles loading automatically
+      world-unload-enabled: false          # Ephemeral single-world dimension auto-unloads on game end
       world-load-command: "mv load %world%"     # %world% = world name placeholder
       world-unload-command: "mv unload %world%"
 

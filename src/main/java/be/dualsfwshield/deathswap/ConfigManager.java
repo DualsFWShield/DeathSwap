@@ -30,6 +30,12 @@ public class ConfigManager {
     private String teleportCommand;
     private List<String> worldResetCommands;
     private List<String> gameStartCommands = new ArrayList<>();
+    private int worldResetPreloadRadius = 1;
+    private boolean worldResetAutoSave = false;
+    private boolean dynamicInstancesEnabled = true;
+    private int maxConcurrentWorlds = 0;
+    private boolean autoCleanupEmptyDynamic = true;
+    private WorldOptimizationConfig worldOptimization = new WorldOptimizationConfig();
     private final Map<GameType, String> prefixes = new java.util.HashMap<>();
 
     // Feature toggles
@@ -75,18 +81,38 @@ public class ConfigManager {
         plugin.reloadConfig();
         FileConfiguration config = plugin.getConfig();
 
-        this.hubWorld = config.getString("hub-world", "MainLobby");
-        this.teleportCommand = config.getString("teleport-command",
-                "mvtp %player% e:%world%:%x%,%y%,%z%:%yaw%:%pitch%");
+        this.hubWorld = config.getString("hub-world", "world");
+        this.teleportCommand = config.getString("teleport-command", "");
 
         if (config.contains("world-reset-commands")) {
             this.worldResetCommands = config.getStringList("world-reset-commands");
         } else {
-            // Default to CyberWorldReset behavior if missing
+            // Default to integrated built-in world reset engine
             this.worldResetCommands = new ArrayList<>();
-            this.worldResetCommands.add("cwr edit %world% setSeed %seed%");
-            this.worldResetCommands.add("cwr reset %world%");
+            this.worldResetCommands.add("builtin");
         }
+
+        ConfigurationSection worldResetSection = config.getConfigurationSection("world-reset");
+        if (worldResetSection != null) {
+            this.worldResetPreloadRadius = Math.max(0, Math.min(4, worldResetSection.getInt("preload-radius", 1)));
+            this.worldResetAutoSave = worldResetSection.getBoolean("auto-save-game-world", false);
+        } else {
+            this.worldResetPreloadRadius = 1;
+            this.worldResetAutoSave = false;
+        }
+
+        ConfigurationSection dynamicSection = config.getConfigurationSection("dynamic-instances");
+        if (dynamicSection != null) {
+            this.dynamicInstancesEnabled = dynamicSection.getBoolean("enabled", true);
+            this.maxConcurrentWorlds = Math.max(0, dynamicSection.getInt("max-concurrent-worlds", 0));
+            this.autoCleanupEmptyDynamic = dynamicSection.getBoolean("auto-cleanup-empty", true);
+        } else {
+            this.dynamicInstancesEnabled = true;
+            this.maxConcurrentWorlds = 0;
+            this.autoCleanupEmptyDynamic = true;
+        }
+
+        this.worldOptimization = loadWorldOptimizationConfig(config.getConfigurationSection("world-optimization"));
 
         // Commands run from the console when a game starts (starter kit, etc.).
         // A command containing %player% is run once per player; any other
@@ -282,8 +308,11 @@ public class ConfigManager {
             return;
         ArenaConfig ac = new ArenaConfig();
         ac.id = id;
-        ac.gameWorld = id + "_Game";
-        ac.lobbyWorld = id + "_Lobby";
+        ac.singleWorldMode = true;
+        ac.gameWorld = "world";
+        ac.gameWorldNether = "world_nether";
+        ac.gameWorldEnd = "world_the_end";
+        ac.lobbyWorld = "world";
         arenaConfigs.put(id, ac);
         saveArena(ac);
         plugin.getLogger().info("Created new arena: " + id);
@@ -322,10 +351,19 @@ public class ConfigManager {
         ArenaConfig clone = new ArenaConfig();
         clone.id = targetId;
         clone.gameType = source.gameType;
-        clone.gameWorld = targetId + "_Game";
-        clone.gameWorldNether = targetId + "_Game_nether";
-        clone.gameWorldEnd = targetId + "_Game_the_end";
-        clone.lobbyWorld = targetId + "_Lobby";
+        clone.singleWorldMode = source.singleWorldMode;
+        clone.worldBorderSize = source.worldBorderSize;
+        if (source.singleWorldMode) {
+            clone.gameWorld = source.gameWorld;
+            clone.gameWorldNether = source.gameWorldNether;
+            clone.gameWorldEnd = source.gameWorldEnd;
+            clone.lobbyWorld = source.lobbyWorld;
+        } else {
+            clone.gameWorld = targetId + "_Game";
+            clone.gameWorldNether = targetId + "_Game_nether";
+            clone.gameWorldEnd = targetId + "_Game_the_end";
+            clone.lobbyWorld = targetId + "_Lobby";
+        }
         clone.minPlayers = source.minPlayers;
         clone.maxPlayers = source.maxPlayers;
         clone.uiMode = source.uiMode;
@@ -391,10 +429,14 @@ public class ConfigManager {
                     .warning("Invalid game-type '" + typeStr + "' for arena " + id + ", defaulting to DEATHSWAP.");
         }
 
-        ac.gameWorld = section.getString("game-world", "DeathSwap_Game");
+        ac.gameWorld = section.getString("game-world", "world");
         ac.gameWorldNether = section.getString("game-world-nether", ac.gameWorld + "_nether");
         ac.gameWorldEnd = section.getString("game-world-end", ac.gameWorld + "_the_end");
-        ac.lobbyWorld = section.getString("lobby-world", "DS_WaitingLobby");
+        ac.lobbyWorld = section.getString("lobby-world", "world");
+        boolean defaultSingleWorld = ac.gameWorld.equalsIgnoreCase(ac.lobbyWorld)
+                || ac.gameWorld.equalsIgnoreCase("world");
+        ac.singleWorldMode = section.getBoolean("single-world-mode", defaultSingleWorld);
+        ac.worldBorderSize = section.getInt("world-border-size", -1);
         ac.minPlayers = section.getInt("min-players", 2);
         ac.maxPlayers = section.getInt("max-players", 20);
 
@@ -415,7 +457,7 @@ public class ConfigManager {
         // Timers
         ConfigurationSection timers = section.getConfigurationSection("timers");
         if (timers != null) {
-            ac.loadTime = timers.getInt("load-time", 40);
+            ac.loadTime = timers.getInt("load-time", 5);
             ac.swapMode = SwapMode.valueOf(timers.getString("swap-mode", "FIXED").toUpperCase());
             ac.swapInterval = timers.getInt("swap-interval", 300);
             ac.swapMin = timers.getInt("swap-min", 120);
@@ -461,12 +503,12 @@ public class ConfigManager {
         ConfigurationSection game = section.getConfigurationSection("game");
         if (game != null) {
             ac.pvpEnabled = game.getBoolean("pvp-enabled", true);
-            ac.netherEnabled = game.getBoolean("nether-enabled", true);
-            ac.endEnabled = game.getBoolean("end-enabled", true);
+            ac.netherEnabled = game.getBoolean("nether-enabled", false);
+            ac.endEnabled = game.getBoolean("end-enabled", false);
             ac.votingEnabled = game.getBoolean("voting-enabled", true);
             ac.voteTime = game.getInt("vote-time", 15);
             ac.lightningStart = game.getBoolean("lightning-start", false);
-            ac.worldLoadEnabled = game.getBoolean("world-load-enabled", true);
+            ac.worldLoadEnabled = game.getBoolean("world-load-enabled", false);
             ac.worldUnloadEnabled = game.getBoolean("world-unload-enabled", false);
             ac.worldLoadCommand = game.getString("world-load-command", "mv load %world%");
             ac.worldUnloadCommand = game.getString("world-unload-command", "mv unload %world%");
@@ -541,6 +583,12 @@ public class ConfigManager {
         config.set("hub-world", hubWorld);
         config.set("teleport-command", teleportCommand);
         config.set("world-reset-commands", worldResetCommands);
+        config.set("world-reset.preload-radius", worldResetPreloadRadius);
+        config.set("world-reset.auto-save-game-world", worldResetAutoSave);
+        config.set("dynamic-instances.enabled", dynamicInstancesEnabled);
+        config.set("dynamic-instances.max-concurrent-worlds", maxConcurrentWorlds);
+        config.set("dynamic-instances.auto-cleanup-empty", autoCleanupEmptyDynamic);
+        saveWorldOptimizationConfig(config);
         config.set("game-start-commands", gameStartCommands);
 
         // Save prefixes
@@ -577,6 +625,8 @@ public class ConfigManager {
         YamlConfiguration config = new YamlConfiguration();
 
         config.set("game-type", ac.gameType.name());
+        config.set("single-world-mode", ac.singleWorldMode);
+        config.set("world-border-size", ac.worldBorderSize);
         config.set("game-world", ac.gameWorld);
         config.set("game-world-nether", ac.gameWorldNether);
         config.set("game-world-end", ac.gameWorldEnd);
@@ -746,6 +796,106 @@ public class ConfigManager {
         return worldResetCommands;
     }
 
+    public int getWorldResetPreloadRadius() {
+        return worldResetPreloadRadius;
+    }
+
+    public boolean isWorldResetAutoSave() {
+        return worldResetAutoSave;
+    }
+
+    public boolean isDynamicInstancesEnabled() {
+        return dynamicInstancesEnabled;
+    }
+
+    public int getMaxConcurrentWorlds() {
+        return maxConcurrentWorlds;
+    }
+
+    public boolean isAutoCleanupEmptyDynamic() {
+        return autoCleanupEmptyDynamic;
+    }
+
+    public WorldOptimizationConfig getWorldOptimizationConfig() {
+        return worldOptimization;
+    }
+
+    private WorldOptimizationConfig loadWorldOptimizationConfig(ConfigurationSection sec) {
+        WorldOptimizationConfig opt = new WorldOptimizationConfig();
+        if (sec == null) {
+            return opt;
+        }
+        opt.enabled = sec.getBoolean("enabled", true);
+        opt.worldBorderSize = Math.max(0, sec.getInt("world-border-size", 1500));
+        opt.viewDistance = sec.getInt("view-distance", 7);
+        opt.simulationDistance = sec.getInt("simulation-distance", 4);
+        opt.injectPaperWorldYml = sec.getBoolean("inject-paper-world-yml", true);
+        opt.chunkSweepIntervalSeconds = Math.max(0, sec.getInt("chunk-sweep-interval-seconds", 30));
+
+        ConfigurationSection mobs = sec.getConfigurationSection("mob-caps");
+        if (mobs != null) {
+            opt.mobCapsEnabled = mobs.getBoolean("enabled", true);
+            opt.monsterLimit = Math.max(0, mobs.getInt("monster", 45));
+            opt.animalLimit = Math.max(0, mobs.getInt("animal", 8));
+            opt.ambientLimit = Math.max(0, mobs.getInt("ambient", 0));
+            opt.waterAnimalLimit = Math.max(0, mobs.getInt("water-animal", 3));
+            opt.waterAmbientLimit = Math.max(0, mobs.getInt("water-ambient", 4));
+            opt.waterUndergroundLimit = Math.max(0, mobs.getInt("water-underground", 2));
+            opt.axolotlLimit = Math.max(0, mobs.getInt("axolotl", 2));
+            opt.monsterSpawnTicks = Math.max(1, mobs.getInt("monster-spawn-ticks", 2));
+        }
+        return opt;
+    }
+
+    private void saveWorldOptimizationConfig(FileConfiguration config) {
+        WorldOptimizationConfig opt = this.worldOptimization;
+        config.set("world-optimization.enabled", opt.enabled);
+        config.set("world-optimization.world-border-size", opt.worldBorderSize);
+        config.set("world-optimization.view-distance", opt.viewDistance);
+        config.set("world-optimization.simulation-distance", opt.simulationDistance);
+        config.set("world-optimization.inject-paper-world-yml", opt.injectPaperWorldYml);
+        config.set("world-optimization.chunk-sweep-interval-seconds", opt.chunkSweepIntervalSeconds);
+        config.set("world-optimization.mob-caps.enabled", opt.mobCapsEnabled);
+        config.set("world-optimization.mob-caps.monster", opt.monsterLimit);
+        config.set("world-optimization.mob-caps.animal", opt.animalLimit);
+        config.set("world-optimization.mob-caps.ambient", opt.ambientLimit);
+        config.set("world-optimization.mob-caps.water-animal", opt.waterAnimalLimit);
+        config.set("world-optimization.mob-caps.water-ambient", opt.waterAmbientLimit);
+        config.set("world-optimization.mob-caps.water-underground", opt.waterUndergroundLimit);
+        config.set("world-optimization.mob-caps.axolotl", opt.axolotlLimit);
+        config.set("world-optimization.mob-caps.monster-spawn-ticks", opt.monsterSpawnTicks);
+    }
+
+    /**
+     * Returns true when the command list selects the integrated world reset engine
+     * ({@code null}, {@code "builtin"}, {@code "internal"}, or legacy {@code "cwr ..."} entries).
+     * An explicitly empty list means reset is disabled.
+     */
+    public boolean isBuiltinReset(List<String> commands) {
+        if (commands == null) {
+            return true;
+        }
+        if (commands.isEmpty()) {
+            return false;
+        }
+        if (commands.size() == 1) {
+            String single = commands.get(0).trim().toLowerCase();
+            if (single.equals("builtin") || single.equals("internal") || single.equals("cwr")) {
+                return true;
+            }
+        }
+        for (String cmd : commands) {
+            if (cmd != null) {
+                String trimmed = cmd.trim().toLowerCase();
+                if (trimmed.equals("builtin") || trimmed.equals("internal")
+                        || trimmed.equals("cwr") || trimmed.startsWith("cwr ")) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     public List<String> getGameStartCommands() {
         return gameStartCommands;
     }
@@ -765,6 +915,27 @@ public class ConfigManager {
     }
 
     /**
+     * Invisible RAM and performance optimization settings applied to managed game worlds.
+     */
+    public static class WorldOptimizationConfig {
+        public boolean enabled = true;
+        public int worldBorderSize = 1500;
+        public int viewDistance = 7;
+        public int simulationDistance = 4;
+        public boolean injectPaperWorldYml = true;
+        public int chunkSweepIntervalSeconds = 30;
+        public boolean mobCapsEnabled = true;
+        public int monsterLimit = 45;
+        public int animalLimit = 8;
+        public int ambientLimit = 0;
+        public int waterAnimalLimit = 3;
+        public int waterAmbientLimit = 4;
+        public int waterUndergroundLimit = 2;
+        public int axolotlLimit = 2;
+        public int monsterSpawnTicks = 2;
+    }
+
+    /**
      * Holds all configuration values for a single arena.
      */
     public static class ArenaConfig {
@@ -772,10 +943,12 @@ public class ConfigManager {
         public GameType gameType = GameType.DEATHSWAP;
 
         // Worlds
-        public String gameWorld;
-        public String gameWorldNether;
-        public String gameWorldEnd;
-        public String lobbyWorld;
+        public boolean singleWorldMode = true;
+        public int worldBorderSize = -1; // -1 = inherit global, 0 = disabled, >0 = diameter in blocks
+        public String gameWorld = "world";
+        public String gameWorldNether = "world_nether";
+        public String gameWorldEnd = "world_the_end";
+        public String lobbyWorld = "world";
 
         // Players
         public int minPlayers = 2;
@@ -783,7 +956,7 @@ public class ConfigManager {
         public UIMode uiMode = UIMode.RICH;
 
         // Timers (DeathSwap)
-        public int loadTime = 40;
+        public int loadTime = 5;
         public SwapMode swapMode = SwapMode.FIXED;
         public int swapInterval = 300;
         public int swapMin = 120;
@@ -815,15 +988,15 @@ public class ConfigManager {
 
         // Game rules
         public boolean pvpEnabled = true;
-        public boolean netherEnabled = true;
-        public boolean endEnabled = true;
+        public boolean netherEnabled = false;
+        public boolean endEnabled = false;
         public boolean votingEnabled = true;
         public int voteTime = 15; // Per-arena vote duration in seconds
         public boolean lightningStart = false; // Ultra-fast start: no vote, no countdown
 
         // World management
-        public boolean worldLoadEnabled = true; // Load worlds before CWR reset (required for CWR)
-        public boolean worldUnloadEnabled = false; // Don't unload after game (CWR handles it)
+        public boolean worldLoadEnabled = false; // Integrated reset handles loading automatically
+        public boolean worldUnloadEnabled = false; // Ephemeral single-world dimension auto-unloads on end
         public String worldLoadCommand = "mv load %world%";
         public String worldUnloadCommand = "mv unload %world%";
 
@@ -838,7 +1011,7 @@ public class ConfigManager {
         public boolean preventCancelAfterCountdown = false;
         public LaunchMode launchMode = LaunchMode.MINIMUM;
         public PostGameAction postGameAction = PostGameAction.MAIN_LOBBY;
-        // Custom command for MAIN_LOBBY action (null = use built-in mvtp). Supports
+        // Custom command for MAIN_LOBBY action (null = use built-in Paper teleport). Supports
         // %player% placeholder.
         public String postGameCommand = null;
         public boolean debugMode = false;
@@ -894,6 +1067,77 @@ public class ConfigManager {
             gamerules.put("fire_damage", "true");
             gamerules.put("freeze_damage", "true");
             gamerules.put("locatorBar", "false"); // Disable player locator bar (1.21.6+)
+        }
+
+        /**
+         * Create a deep copy of this arena config for an ephemeral on-the-fly dynamic instance.
+         */
+        public ArenaConfig copyForDynamicInstance(String dynamicId) {
+            ArenaConfig copy = new ArenaConfig();
+            copy.id = dynamicId;
+            copy.gameType = this.gameType;
+            copy.singleWorldMode = true;
+            copy.worldBorderSize = this.worldBorderSize;
+            copy.gameWorld = this.gameWorld;
+            copy.gameWorldNether = this.gameWorldNether;
+            copy.gameWorldEnd = this.gameWorldEnd;
+            copy.lobbyWorld = this.lobbyWorld;
+            copy.minPlayers = this.minPlayers;
+            copy.maxPlayers = this.maxPlayers;
+            copy.uiMode = this.uiMode;
+            copy.loadTime = this.loadTime;
+            copy.swapMode = this.swapMode;
+            copy.swapInterval = this.swapInterval;
+            copy.swapMin = this.swapMin;
+            copy.swapMax = this.swapMax;
+            copy.gameEndMode = this.gameEndMode;
+            copy.maxGameTime = this.maxGameTime;
+            copy.maxRounds = this.maxRounds;
+            copy.spawnProtection = this.spawnProtection;
+            copy.spawnRadius = this.spawnRadius;
+            copy.minPlayerDistance = this.minPlayerDistance;
+            copy.rtpMaxRetries = this.rtpMaxRetries;
+            copy.gracePeriodBuffer = this.gracePeriodBuffer;
+            copy.swapBlindnessDuration = this.swapBlindnessDuration;
+            copy.endGameDelay = this.endGameDelay;
+            copy.challengeRewardDuration = this.challengeRewardDuration;
+            copy.roundTimeEasy = this.roundTimeEasy;
+            copy.roundTimeMedium = this.roundTimeMedium;
+            copy.roundTimeHard = this.roundTimeHard;
+            copy.roundTimeExtreme = this.roundTimeExtreme;
+            copy.difficultyMode = this.difficultyMode;
+            copy.maxItemsPerGame = this.maxItemsPerGame;
+            copy.pvpEnabled = this.pvpEnabled;
+            copy.netherEnabled = this.netherEnabled;
+            copy.endEnabled = this.endEnabled;
+            copy.votingEnabled = this.votingEnabled;
+            copy.voteTime = this.voteTime;
+            copy.lightningStart = this.lightningStart;
+            copy.worldLoadEnabled = this.worldLoadEnabled;
+            copy.worldUnloadEnabled = this.worldUnloadEnabled;
+            copy.worldLoadCommand = this.worldLoadCommand;
+            copy.worldUnloadCommand = this.worldUnloadCommand;
+            copy.seeds = new ArrayList<>(this.seeds);
+            copy.gamerules = new HashMap<>(this.gamerules);
+            copy.forceStartDelay = this.forceStartDelay;
+            copy.preventCancelAfterCountdown = this.preventCancelAfterCountdown;
+            copy.launchMode = this.launchMode;
+            copy.postGameAction = this.postGameAction;
+            copy.postGameCommand = this.postGameCommand;
+            copy.debugMode = this.debugMode;
+            copy.customArenaSeedOnly = this.customArenaSeedOnly;
+            copy.blockShuffleRaceMode = this.blockShuffleRaceMode;
+            copy.blockShuffleUniqueTargets = this.blockShuffleUniqueTargets;
+            copy.deathShuffleRaceMode = this.deathShuffleRaceMode;
+            copy.deathShuffleUniqueCauses = this.deathShuffleUniqueCauses;
+            copy.teamsEnabled = this.teamsEnabled;
+            copy.teamSize = this.teamSize;
+            copy.maxTeams = this.maxTeams;
+            copy.teamAutoAssign = this.teamAutoAssign;
+            copy.teleportCommand = this.teleportCommand;
+            copy.worldResetCommands = this.worldResetCommands == null ? null : new ArrayList<>(this.worldResetCommands);
+            copy.gameStartCommands = this.gameStartCommands == null ? null : new ArrayList<>(this.gameStartCommands);
+            return copy;
         }
 
         /**

@@ -51,7 +51,10 @@ public class PlayerConfigGUI implements Listener {
      * Open the player config GUI.
      */
     public void open(Player player, String arenaId) {
-        ConfigManager.ArenaConfig config = plugin.getConfigManager().getArenaConfig(arenaId);
+        GameInstance game = plugin.getArenaManager().getArena(arenaId);
+        ConfigManager.ArenaConfig config = (game != null)
+                ? game.getConfig()
+                : plugin.getConfigManager().getArenaConfig(arenaId);
         if (config == null) {
             Lang.send(player, "gui-settings-error-arena-not-found", "%arena%", arenaId);
             return;
@@ -168,11 +171,13 @@ public class PlayerConfigGUI implements Listener {
         // Find arena from inventory
         String arenaId = GuiUtils.getArenaIdFromInventory(event.getView().getTopInventory(), 25);
         if (arenaId == null) return;
-        ConfigManager.ArenaConfig config = plugin.getConfigManager().getArenaConfig(arenaId);
+        GameInstance game = plugin.getArenaManager().getArena(arenaId);
+        ConfigManager.ArenaConfig config = (game != null)
+                ? game.getConfig()
+                : plugin.getConfigManager().getArenaConfig(arenaId);
         if (config == null) return;
 
         // Block changes during game
-        GameInstance game = plugin.getArenaManager().getArena(arenaId);
         if (game != null && (game.getState() == GameState.RUNNING || game.getState() == GameState.STARTING)) {
             Lang.send(player, "cmd-settings-in-game");
             return;
@@ -180,6 +185,7 @@ public class PlayerConfigGUI implements Listener {
 
         boolean isLeftClick = event.isLeftClick();
         int slot = event.getRawSlot();
+        boolean persist = (game == null || !game.isDynamicInstance());
 
         switch (slot) {
             case SLOT_SWAP_TIMER -> {
@@ -192,51 +198,51 @@ public class PlayerConfigGUI implements Listener {
                     config.swapMin = Math.max(30, config.swapMin);
                     config.swapMax = Math.max(config.swapMin + 30, config.swapMax);
                 }
-                plugin.getConfigManager().saveArena(config);
+                if (persist) plugin.getConfigManager().saveArena(config);
                 open(player, arenaId);
             }
             case SLOT_PVP -> {
                 config.pvpEnabled = !config.pvpEnabled;
-                plugin.getConfigManager().saveArena(config);
+                if (persist) plugin.getConfigManager().saveArena(config);
                 open(player, arenaId);
             }
             case SLOT_SPAWN_PROT -> {
                 config.spawnProtection += isLeftClick ? 5 : -5;
                 config.spawnProtection = Math.max(0, config.spawnProtection);
-                plugin.getConfigManager().saveArena(config);
+                if (persist) plugin.getConfigManager().saveArena(config);
                 open(player, arenaId);
             }
             case SLOT_SPAWN_RADIUS -> {
                 config.spawnRadius += isLeftClick ? 50 : -50;
                 config.spawnRadius = Math.max(50, config.spawnRadius);
-                plugin.getConfigManager().saveArena(config);
+                if (persist) plugin.getConfigManager().saveArena(config);
                 open(player, arenaId);
             }
             case SLOT_BLINDNESS -> {
                 config.swapBlindnessDuration += isLeftClick ? 1 : -1;
                 config.swapBlindnessDuration = Math.max(0, config.swapBlindnessDuration);
-                plugin.getConfigManager().saveArena(config);
+                if (persist) plugin.getConfigManager().saveArena(config);
                 open(player, arenaId);
             }
             case SLOT_TEAMS_TOGGLE -> {
                 config.teamsEnabled = !config.teamsEnabled;
-                plugin.getConfigManager().saveArena(config);
+                if (persist) plugin.getConfigManager().saveArena(config);
                 open(player, arenaId);
             }
             case SLOT_TEAM_SIZE -> {
                 config.teamSize += isLeftClick ? 1 : -1;
                 config.teamSize = Math.max(0, config.teamSize); // 0 = dynamic
-                plugin.getConfigManager().saveArena(config);
+                if (persist) plugin.getConfigManager().saveArena(config);
                 open(player, arenaId);
             }
             case SLOT_NETHER -> {
                 config.netherEnabled = !config.netherEnabled;
-                plugin.getConfigManager().saveArena(config);
+                if (persist) plugin.getConfigManager().saveArena(config);
                 open(player, arenaId);
             }
             case SLOT_END -> {
                 config.endEnabled = !config.endEnabled;
-                plugin.getConfigManager().saveArena(config);
+                if (persist) plugin.getConfigManager().saveArena(config);
                 open(player, arenaId);
             }
             case SLOT_BACK -> player.closeInventory();

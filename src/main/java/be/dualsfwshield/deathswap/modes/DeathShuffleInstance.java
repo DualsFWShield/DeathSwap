@@ -94,9 +94,9 @@ public class DeathShuffleInstance extends GameInstance {
                             .valueOf(entry.cause().toUpperCase());
 
                     // Filter out dimension-dependent causes when disabled
-                    if (!getConfig().netherEnabled && NETHER_CAUSES.contains(dc))
+                    if (!isNetherActive() && NETHER_CAUSES.contains(dc))
                         continue;
-                    if (!getConfig().endEnabled && END_CAUSES.contains(dc))
+                    if (!isEndActive() && END_CAUSES.contains(dc))
                         continue;
 
                     allowedCauses.add(dc);

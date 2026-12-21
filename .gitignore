@@ -8,9 +8,7 @@
 Thumbs.db
 
 # Maven
-target/*
-!target/*.jar
-!target/classes/plugin.yml
+target/
 
 # Logs
 *.log

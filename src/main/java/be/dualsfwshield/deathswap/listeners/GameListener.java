@@ -40,13 +40,21 @@ public class GameListener implements Listener {
         this.plugin = plugin;
     }
 
+    private GameInstance resolveGameArena(Player player) {
+        GameInstance arena = plugin.getArenaManager().getPlayerArena(player);
+        if (arena != null) {
+            return arena;
+        }
+        return plugin.getArenaManager().findByAnyGameWorld(player.getWorld().getName());
+    }
+
     /**
      * Handle player death in a game world (including dedicated nether/end).
      */
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onDeath(PlayerDeathEvent event) {
         Player player = event.getEntity();
-        GameInstance arena = plugin.getArenaManager().findByAnyGameWorld(player.getWorld().getName());
+        GameInstance arena = resolveGameArena(player);
         if (arena == null || arena.getState() != GameState.RUNNING)
             return;
 
@@ -76,7 +84,7 @@ public class GameListener implements Listener {
     @EventHandler(priority = EventPriority.NORMAL)
     public void onPlayerRespawn(PlayerRespawnEvent event) {
         Player player = event.getPlayer();
-        GameInstance arena = plugin.getArenaManager().findByAnyGameWorld(player.getWorld().getName());
+        GameInstance arena = resolveGameArena(player);
         // If they are respawning, we check if they are part of a running game
         if (arena == null || arena.getState() != GameState.RUNNING || !arena.getAlivePlayers().contains(player)) {
             return;
@@ -99,16 +107,16 @@ public class GameListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH)
     public void onPortal(PlayerPortalEvent event) {
         Player player = event.getPlayer();
-        GameInstance arena = plugin.getArenaManager().findByAnyGameWorld(player.getWorld().getName());
+        GameInstance arena = resolveGameArena(player);
         if (arena == null || arena.getState() != GameState.RUNNING)
             return;
 
         String currentWorld = player.getWorld().getName();
-        String gameWorld = arena.getConfig().gameWorld;
+        String gameWorld = arena.getActiveGameWorldName();
         TeleportCause cause = event.getCause();
 
         if (cause == TeleportCause.NETHER_PORTAL) {
-            if (!arena.getConfig().netherEnabled) {
+            if (!arena.isNetherActive()) {
                 event.setCancelled(true);
                 Lang.send(player, "portal-nether-disabled");
                 return;
@@ -142,7 +150,7 @@ public class GameListener implements Listener {
             }
 
         } else if (cause == TeleportCause.END_PORTAL) {
-            if (!arena.getConfig().endEnabled) {
+            if (!arena.isEndActive()) {
                 event.setCancelled(true);
                 Lang.send(player, "portal-end-disabled");
                 return;
@@ -191,7 +199,7 @@ public class GameListener implements Listener {
         if (!(event.getEntity() instanceof Player victim))
             return;
 
-        GameInstance arena = plugin.getArenaManager().findByAnyGameWorld(attacker.getWorld().getName());
+        GameInstance arena = resolveGameArena(attacker);
         if (arena == null || arena.getState() != GameState.RUNNING)
             return;
 
@@ -217,7 +225,7 @@ public class GameListener implements Listener {
         if (event.getCause() != EntityDamageEvent.DamageCause.FALL)
             return;
 
-        GameInstance arena = plugin.getArenaManager().findByAnyGameWorld(player.getWorld().getName());
+        GameInstance arena = resolveGameArena(player);
         if (arena == null || arena.getState() != GameState.RUNNING)
             return;
 
@@ -234,7 +242,7 @@ public class GameListener implements Listener {
     @EventHandler
     public void onDrop(PlayerDropItemEvent event) {
         Player player = event.getPlayer();
-        GameInstance arena = plugin.getArenaManager().findByAnyGameWorld(player.getWorld().getName());
+        GameInstance arena = resolveGameArena(player);
         if (arena == null)
             return;
 
@@ -251,7 +259,7 @@ public class GameListener implements Listener {
         if (!(event.getEntity() instanceof Player player))
             return;
 
-        GameInstance arena = plugin.getArenaManager().findByAnyGameWorld(player.getWorld().getName());
+        GameInstance arena = resolveGameArena(player);
         if (arena == null)
             return;
 
@@ -261,9 +269,8 @@ public class GameListener implements Listener {
     }
 
     /**
-     * Handle when a player leaves the game/dimension worlds via commands like
-     * /lobby or /hub. Allows travel between game world and its dedicated
-     * dimensions.
+     * Handle when a player leaves the active arena worlds via commands like /lobby or /hub.
+     * State-aware so single-world mode (where lobby == default world) still detects forfeits.
      */
     @EventHandler
     public void onWorldChange(PlayerChangedWorldEvent event) {
@@ -272,15 +279,26 @@ public class GameListener implements Listener {
         if (arena == null)
             return;
 
-        // If they moved to a world that is NEITHER the game world, NOR the lobby world,
-        // NOR a dedicated dimension world, they left.
         String newWorld = player.getWorld().getName();
-        String gameWorld = arena.getConfig().gameWorld;
-        if (!newWorld.equals(gameWorld)
-                && !newWorld.equals(arena.getConfig().lobbyWorld)
-                && !newWorld.equals(arena.getConfig().gameWorldNether)
-                && !newWorld.equals(arena.getConfig().gameWorldEnd)) {
-            // Player left the arena context entirely
+        String activeGameWorld = arena.getActiveGameWorldName();
+        World lobbyWorldObj = arena.resolveLobbyWorld();
+        String lobbyWorldName = lobbyWorldObj != null ? lobbyWorldObj.getName() : arena.getConfig().lobbyWorld;
+
+        boolean allowed;
+        if (arena.getState() == GameState.RUNNING) {
+            allowed = newWorld.equals(activeGameWorld)
+                    || (arena.isNetherActive() && newWorld.equals(arena.getConfig().gameWorldNether))
+                    || (arena.isEndActive() && newWorld.equals(arena.getConfig().gameWorldEnd));
+        } else if (arena.getState() == GameState.STARTING) {
+            allowed = newWorld.equals(lobbyWorldName)
+                    || newWorld.equals(activeGameWorld)
+                    || (arena.isNetherActive() && newWorld.equals(arena.getConfig().gameWorldNether))
+                    || (arena.isEndActive() && newWorld.equals(arena.getConfig().gameWorldEnd));
+        } else {
+            allowed = newWorld.equals(lobbyWorldName);
+        }
+
+        if (!allowed) {
             arena.handleDisconnectForfeit(player);
         }
     }

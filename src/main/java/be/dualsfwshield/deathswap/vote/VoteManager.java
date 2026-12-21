@@ -10,6 +10,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -88,9 +89,8 @@ public class VoteManager {
                     TextDecoration.STRIKETHROUGH));
         }
 
-        // Start countdown
         // Start countdown — use provided voteTime
-        new BukkitRunnable() {
+        session.task = new BukkitRunnable() {
             int remaining = voteTime;
 
             @Override
@@ -181,6 +181,17 @@ public class VoteManager {
     }
 
     /**
+     * Cancel an active vote session for an arena if one exists.
+     */
+    public void cancelVote(String arenaId) {
+        VoteSession session = activeSessions.remove(arenaId);
+        if (session != null && session.task != null) {
+            session.task.cancel();
+            session.task = null;
+        }
+    }
+
+    /**
      * Check if a vote is active for an arena.
      */
     public boolean isVoteActive(String arenaId) {
@@ -204,6 +215,7 @@ public class VoteManager {
         final List<SeedEntry> options;
         final Map<UUID, Integer> votes = new HashMap<>();
         final Consumer<SeedEntry> callback;
+        BukkitTask task;
 
         VoteSession(String arenaId, List<SeedEntry> options, Consumer<SeedEntry> callback) {
             this.arenaId = arenaId;

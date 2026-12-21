@@ -136,7 +136,7 @@ public class TeamSelectGUI implements Listener {
         int slot = event.getRawSlot();
         if (slot < 0 || slot >= INV_SIZE) return;
 
-        GameInstance arena = plugin.getArenaManager().findByLobbyWorld(player.getWorld().getName());
+        GameInstance arena = plugin.getArenaManager().getPlayerArena(player);
         if (arena == null || arena.getTeamManager() == null) return;
 
         TeamManager tm = arena.getTeamManager();

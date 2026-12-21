@@ -282,15 +282,18 @@ public class SettingsGUI implements Listener {
                 Lang.get("gui-settings-tp-click-set"),
                 Lang.get("gui-settings-tp-click-reset")));
 
-        String resetCmd = (config.worldResetCommands != null && !config.worldResetCommands.isEmpty())
-                ? Lang.get("gui-settings-reset-active", "%count%", String.valueOf(config.worldResetCommands.size()))
-                : Lang.get("gui-settings-reset-inactive");
+        String resetStatus;
+        if (plugin.getConfigManager().isBuiltinReset(config.worldResetCommands)) {
+            resetStatus = Lang.get("gui-settings-reset-builtin");
+        } else if (config.worldResetCommands != null && !config.worldResetCommands.isEmpty()) {
+            resetStatus = Lang.get("gui-settings-reset-active", "%count%",
+                    String.valueOf(config.worldResetCommands.size()));
+        } else {
+            resetStatus = Lang.get("gui-settings-reset-inactive");
+        }
 
         inv.setItem(SLOT_RESET_CMD, createItem(Material.TNT, Lang.get("gui-settings-reset-name"),
-                config.worldResetCommands != null && !config.worldResetCommands.isEmpty()
-                        ? Lang.get("gui-settings-reset-active", "%count%",
-                                String.valueOf(config.worldResetCommands.size()))
-                        : Lang.get("gui-settings-reset-inactive"),
+                resetStatus,
                 "",
                 Lang.get("gui-settings-reset-click-cycle"),
                 Lang.get("gui-settings-reset-click-custom")));
@@ -527,32 +530,25 @@ public class SettingsGUI implements Listener {
             }
             case SLOT_RESET_CMD -> { // Reset Cmd
                 if (isLeftClick) {
-                    // Cycle Presets
-                    // Current logic: Check first command to guess type, or check is empty
-                    // Type 0: None (Empty)
-                    // Type 1: CWR (starts with cwr)
-                    // Type 2: MV (starts with mv)
+                    // Cycle Presets: 0 = Built-in CWR, 1 = None, 2 = Multiverse
                     int currentType = 0;
-                    if (config.worldResetCommands != null && !config.worldResetCommands.isEmpty()) {
-                        String first = config.worldResetCommands.get(0).toLowerCase();
-                        if (first.startsWith("cwr"))
-                            currentType = 1;
-                        else if (first.startsWith("mv"))
-                            currentType = 2;
-                        else
-                            currentType = 3; // Custom
+                    if (plugin.getConfigManager().isBuiltinReset(config.worldResetCommands)) {
+                        currentType = 0;
+                    } else if (config.worldResetCommands == null || config.worldResetCommands.isEmpty()) {
+                        currentType = 1;
+                    } else if (config.worldResetCommands.get(0).toLowerCase().startsWith("mv")) {
+                        currentType = 2;
                     }
 
-                    int nextType = (currentType + 1) % 3; // Cycle 0->1->2->0 (Skip custom in cycle)
+                    int nextType = (currentType + 1) % 3;
 
                     config.worldResetCommands = new ArrayList<>();
-                    if (nextType == 1) { // CWR
-                        config.worldResetCommands.add("cwr edit %world% setSeed %seed%");
-                        config.worldResetCommands.add("cwr reset %world%");
+                    if (nextType == 0) { // Integrated CWR engine
+                        config.worldResetCommands.add("builtin");
                         Lang.send(player, "gui-settings-reset-set-cwr");
                     } else if (nextType == 2) { // MV
                         config.worldResetCommands.add("mv regen %world% -s %seed%");
-                        config.worldResetCommands.add("mv confirm"); // just in case
+                        config.worldResetCommands.add("mv confirm");
                         Lang.send(player, "gui-settings-reset-set-mv");
                     } else { // None
                         Lang.send(player, "gui-settings-reset-set-none");

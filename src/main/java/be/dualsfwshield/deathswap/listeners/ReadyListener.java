@@ -45,9 +45,9 @@ public class ReadyListener implements Listener {
             return;
         }
 
-        // Check if player is in a lobby world
-        GameInstance arena = plugin.getArenaManager().findByLobbyWorld(player.getWorld().getName());
-        if (arena == null)
+        // Check if player is currently in an arena lobby
+        GameInstance arena = plugin.getArenaManager().getPlayerArena(player);
+        if (arena == null || !arena.getLobbyPlayers().contains(player))
             return;
 
         ItemStack item = event.getItem();

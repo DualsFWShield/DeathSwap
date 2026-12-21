@@ -6,7 +6,7 @@
 
     <groupId>be.dualsfwshield</groupId>
     <artifactId>deathswap</artifactId>
-    <version>2.2.0</version>
+    <version>3.0.0</version>
     <packaging>jar</packaging>
 
     <name>DeathSwap</name>

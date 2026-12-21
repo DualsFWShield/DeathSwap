@@ -217,9 +217,9 @@ public class BlockShuffleInstance extends GameInstance {
                     Material mat = Material.valueOf(entry.material().toUpperCase());
 
                     // Filter out Nether/End materials if dimensions are disabled
-                    if (!getConfig().netherEnabled && NETHER_MATERIALS.contains(mat))
+                    if (!isNetherActive() && NETHER_MATERIALS.contains(mat))
                         continue;
-                    if (!getConfig().endEnabled && END_MATERIALS.contains(mat))
+                    if (!isEndActive() && END_MATERIALS.contains(mat))
                         continue;
 
                     String typeName = entry.type() != null ? entry.type().toUpperCase() : "STAND";

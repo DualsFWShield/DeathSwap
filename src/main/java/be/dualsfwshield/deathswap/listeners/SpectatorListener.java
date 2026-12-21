@@ -30,8 +30,8 @@ public class SpectatorListener implements Listener {
         if (player.getGameMode() != GameMode.SPECTATOR)
             return;
 
-        GameInstance arena = plugin.getArenaManager().findByGameWorld(player.getWorld().getName());
-        if (arena == null || arena.getState() != GameState.RUNNING)
+        GameInstance arena = plugin.getArenaManager().getPlayerArena(player);
+        if (arena == null || arena.getState() != GameState.RUNNING || !arena.getSpectators().contains(player))
             return;
 
         if (event.getItem() != null && event.getItem().getType() == Material.COMPASS) {
