@@ -26,6 +26,7 @@ public class ConfigManager {
 
     // Global
     private String hubWorld;
+    private boolean restorePlayerState = true;
 
     private String teleportCommand;
     private List<String> worldResetCommands;
@@ -82,6 +83,7 @@ public class ConfigManager {
         FileConfiguration config = plugin.getConfig();
 
         this.hubWorld = config.getString("hub-world", "world");
+        this.restorePlayerState = config.getBoolean("restore-player-state", true);
         this.teleportCommand = config.getString("teleport-command", "");
 
         if (config.contains("world-reset-commands")) {
@@ -728,6 +730,10 @@ public class ConfigManager {
 
     public String getHubWorld() {
         return hubWorld;
+    }
+
+    public boolean isRestorePlayerState() {
+        return restorePlayerState;
     }
 
     public String getPrefix(GameType type) {
