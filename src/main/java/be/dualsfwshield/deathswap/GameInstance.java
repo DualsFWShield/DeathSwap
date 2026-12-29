@@ -98,6 +98,80 @@ public class GameInstance {
     private record PreparedGameStart(World world, List<Location> spawns) {
     }
 
+    // Pre-game player state, captured on lobby join and restored on leave
+    // (see restore-player-state in config.yml). Keyed by UUID so it survives
+    // the player object being recreated on reconnect.
+    private final Map<UUID, PlayerSnapshot> playerSnapshots = new HashMap<>();
+
+    private record PlayerSnapshot(ItemStack[] contents, ItemStack[] armor, ItemStack offhand,
+            GameMode gameMode, double health, int foodLevel, float saturation,
+            int level, float exp, Collection<PotionEffect> potionEffects) {
+    }
+
+    private static ItemStack[] cloneContents(ItemStack[] items) {
+        ItemStack[] copy = new ItemStack[items.length];
+        for (int i = 0; i < items.length; i++) {
+            copy[i] = items[i] == null ? null : items[i].clone();
+        }
+        return copy;
+    }
+
+    /**
+     * Capture a player's pre-game state. No-op when restore-player-state is
+     * disabled or a snapshot already exists (post-game rejoin keeps the
+     * original snapshot instead of capturing lobby items).
+     */
+    private void capturePlayerSnapshot(Player player) {
+        if (!plugin.getConfigManager().isRestorePlayerState()
+                || playerSnapshots.containsKey(player.getUniqueId())) {
+            return;
+        }
+        playerSnapshots.put(player.getUniqueId(), new PlayerSnapshot(
+                cloneContents(player.getInventory().getContents()),
+                cloneContents(player.getInventory().getArmorContents()),
+                player.getInventory().getItemInOffHand().clone(),
+                player.getGameMode(),
+                player.getHealth(),
+                player.getFoodLevel(),
+                player.getSaturation(),
+                player.getLevel(),
+                player.getExp(),
+                new ArrayList<>(player.getActivePotionEffects())));
+    }
+
+    /**
+     * Restore a player's pre-game state and drop the snapshot.
+     *
+     * @return true if a snapshot existed and was restored
+     */
+    private boolean restorePlayerSnapshot(Player player) {
+        PlayerSnapshot snapshot = playerSnapshots.remove(player.getUniqueId());
+        if (snapshot == null) {
+            return false;
+        }
+        player.getInventory().setContents(cloneContents(snapshot.contents()));
+        player.getInventory().setArmorContents(cloneContents(snapshot.armor()));
+        player.getInventory().setItemInOffHand(
+                snapshot.offhand() == null ? null : snapshot.offhand().clone());
+        player.setGameMode(snapshot.gameMode());
+        Attribute maxHealthAttr = Compat.getMaxHealthAttribute();
+        AttributeInstance healthAttr = maxHealthAttr != null ? player.getAttribute(maxHealthAttr) : null;
+        double maxHealth = healthAttr != null ? healthAttr.getValue() : 20.0;
+        player.setHealth(Math.max(0.5, Math.min(snapshot.health(), maxHealth)));
+        player.setFoodLevel(snapshot.foodLevel());
+        player.setSaturation(snapshot.saturation());
+        player.setLevel(snapshot.level());
+        player.setExp(snapshot.exp());
+        for (PotionEffect effect : player.getActivePotionEffects()) {
+            player.removePotionEffect(effect.getType());
+        }
+        for (PotionEffect effect : snapshot.potionEffects()) {
+            player.addPotionEffect(effect);
+        }
+        player.setFireTicks(0);
+        return true;
+    }
+
     // Team Manager (null if teams disabled)
     private TeamManager teamManager;
 
@@ -138,6 +212,7 @@ public class GameInstance {
             return;
         }
 
+        capturePlayerSnapshot(player);
         lobbyPlayers.add(player);
         readyPlayers.remove(player);
         plugin.getArenaManager().addPlayerToArena(player, arenaId);
@@ -299,10 +374,13 @@ public class GameInstance {
             healthAttr.setBaseValue(20.0);
         }
 
-        // Ensure inventory and effects are cleared when a player leaves the arena
-        player.getInventory().clear();
-        for (org.bukkit.potion.PotionEffect effect : player.getActivePotionEffects()) {
-            player.removePotionEffect(effect.getType());
+        // Restore the pre-game state captured on join; without a snapshot
+        // (restore-player-state disabled), clear inventory and effects.
+        if (!restorePlayerSnapshot(player)) {
+            player.getInventory().clear();
+            for (org.bukkit.potion.PotionEffect effect : player.getActivePotionEffects()) {
+                player.removePotionEffect(effect.getType());
+            }
         }
 
         if (state == GameState.RUNNING) {
@@ -331,9 +409,12 @@ public class GameInstance {
      * Send a player back to the hub.
      */
     public void sendToHub(Player player) {
+        boolean hadSnapshot = playerSnapshots.containsKey(player.getUniqueId());
         removePlayer(player);
-        player.getInventory().clear();
-        player.setGameMode(GameMode.ADVENTURE);
+        if (!hadSnapshot) {
+            // Legacy hub behaviour when restore-player-state is disabled
+            player.setGameMode(GameMode.ADVENTURE);
+        }
 
         World hub = resolveHubWorld();
         if (hub != null) {
@@ -1951,33 +2032,45 @@ public class GameInstance {
 
         // Teleport all players out SYNCHRONOUSLY before unloading any world
         for (Player p : playersToReturn) {
-            if (!p.isOnline()) {
-                continue;
-            }
-            p.setGameMode(GameMode.ADVENTURE);
-            p.getInventory().clear();
-
             if (config.postGameAction == ConfigManager.PostGameAction.REJOIN) {
+                if (!p.isOnline()) {
+                    continue;
+                }
+                // Snapshot is kept: rejoining the lobby must not capture
+                // lobby items as the pre-game state.
+                p.setGameMode(GameMode.ADVENTURE);
+                p.getInventory().clear();
                 if (lobbyWorld != null) {
                     teleportPlayer(p, lobbyWorld, lobbyWorld.getSpawnLocation(), true);
                 }
                 if (dynamicInstance && templateArenaId != null) {
                     GameInstance rejoinTarget = plugin.getArenaManager().resolveJoinableArena(templateArenaId);
                     if (rejoinTarget != null && !rejoinTarget.equals(this)) {
+                        // Hand the snapshot over so the new instance does not
+                        // capture the cleared lobby state as pre-game state.
+                        PlayerSnapshot snapshot = playerSnapshots.remove(p.getUniqueId());
+                        if (snapshot != null) {
+                            rejoinTarget.playerSnapshots.putIfAbsent(p.getUniqueId(), snapshot);
+                        }
                         rejoinTarget.joinLobby(p);
                     }
                 } else {
                     joinLobby(p);
                 }
             } else {
-                if (config.postGameCommand != null && !config.postGameCommand.isEmpty()) {
-                    if (hubWorld != null) {
-                        teleportPlayer(p, hubWorld, hubWorld.getSpawnLocation(), true);
-                    }
+                if (p.isOnline() && hubWorld != null) {
+                    teleportPlayer(p, hubWorld, hubWorld.getSpawnLocation(), true);
+                }
+                // Restore pre-game inventory/gamemode (also for offline
+                // players, so their saved data is not left wiped).
+                if (!restorePlayerSnapshot(p) && p.isOnline()) {
+                    p.setGameMode(GameMode.ADVENTURE);
+                    p.getInventory().clear();
+                }
+                if (p.isOnline() && config.postGameCommand != null
+                        && !config.postGameCommand.isEmpty()) {
                     String cmd = config.postGameCommand.replace("%player%", p.getName());
                     p.performCommand(cmd);
-                } else if (hubWorld != null) {
-                    teleportPlayer(p, hubWorld, hubWorld.getSpawnLocation(), true);
                 }
             }
         }

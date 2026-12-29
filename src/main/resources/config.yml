@@ -5,6 +5,13 @@
 # World players are sent to when leaving / after game ends
 hub-world: "world"
 
+# Snapshot each player's inventory, armour, offhand, gamemode, health,
+# hunger, XP and potion effects when they join a lobby, and restore that
+# state when they leave (/ds leave, hub return, disconnect, game end).
+# Set to false on hub servers that prefer players to leave with an empty
+# inventory in Adventure mode (the pre-3.0.1 behaviour).
+restore-player-state: true
+
 # Optional custom teleport command (empty = native Paper async teleport)
 teleport-command: ""
 
