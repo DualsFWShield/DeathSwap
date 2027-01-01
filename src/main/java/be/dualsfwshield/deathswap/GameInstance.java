@@ -351,6 +351,16 @@ public class GameInstance {
      * Remove a player from this arena.
      */
     public void removePlayer(Player player) {
+        // Already out of this arena (e.g. /ds leave after stopGame() sent
+        // the player back to the main lobby and consumed their snapshot):
+        // do nothing, and above all do not clear the restored inventory.
+        boolean wasMember = lobbyPlayers.contains(player) || gamePlayers.contains(player)
+                || alivePlayers.contains(player) || spectators.contains(player)
+                || playerSnapshots.containsKey(player.getUniqueId());
+        if (!wasMember) {
+            plugin.getArenaManager().removePlayer(player);
+            return;
+        }
         lobbyPlayers.remove(player);
         readyPlayers.remove(player);
         gamePlayers.remove(player);
@@ -2072,6 +2082,10 @@ public class GameInstance {
                     String cmd = config.postGameCommand.replace("%player%", p.getName());
                     p.performCommand(cmd);
                 }
+                // The player has left the room: unregister them so a later
+                // /ds leave does not run removePlayer() a second time and
+                // wipe the inventory that was just restored.
+                plugin.getArenaManager().removePlayer(p);
             }
         }
 
